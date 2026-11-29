@@ -704,7 +704,12 @@ class _FinanceBillDetailSheetState extends State<FinanceBillDetailSheet> {
             label: billStatusLabel(bill.status),
             tone: billTone(bill.status),
           ));
-          if (bill.overdue) {
+          if (bill.inGrace) {
+            chips.add(const StatusChip(
+              label: '容时中',
+              tone: StatusTone.warning,
+            ));
+          } else if (bill.overdue) {
             chips.add(const StatusChip(
               label: '已逾期',
               tone: StatusTone.danger,
@@ -759,8 +764,8 @@ class _FinanceBillDetailSheetState extends State<FinanceBillDetailSheet> {
             (label: '利息', value: formatMoney(bill.interest), color: null),
             (
               label: '容时服务',
-              value: bill.graceApplied ? '已申请（固定顺延 3 天）' : '未申请',
-              color: null,
+              value: bill.graceLabel,
+              color: bill.inGrace ? tokens.orange : null,
             ),
             (label: '备注', value: _opt(bill.note), color: null),
           ];

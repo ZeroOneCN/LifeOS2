@@ -62,6 +62,12 @@ class BillItem {
     required this.status,
     this.overdue = false,
     this.graceApplied = false,
+    this.graceDays = 0,
+    this.graceAuto = false,
+    this.graceHour = 0,
+    this.graceOn = false,
+    this.finalDue,
+    this.inGrace = false,
     this.note,
   });
 
@@ -77,7 +83,41 @@ class BillItem {
 
   /// 该账单是否已申请容时服务（固定顺延 3 天）。
   final bool graceApplied;
+
+  /// 平台配置的容时天数（0 表示平台未配置）。
+  final int graceDays;
+
+  /// 平台是否设置容时「自动生效」（免申请）。
+  final bool graceAuto;
+
+  /// 容时截止小时（0 表示最终还款日当天结束）。
+  final int graceHour;
+
+  /// 容时是否已生效（平台自动生效或该笔账单已申请）。
+  final bool graceOn;
+
+  /// 实际截止日（含容时顺延）；未生效时等于到期日。
+  final String? finalDue;
+
+  /// 是否处于容时窗口内：已过原到期日、但未到最终截止时刻。
+  final bool inGrace;
+
   final String? note;
+
+  /// 容时说明：生效时给出顺延天数与最终截止时刻，未生效时说明原因。
+  String get graceLabel {
+    if (graceOn) {
+      final String mode = graceAuto ? '自动生效' : '已申请';
+      final String cut = graceHour == 0
+          ? '23:59'
+          : '${graceHour.toString().padLeft(2, '0')}:00';
+      return '$mode · 顺延 $graceDays 天，最终截止 $finalDue $cut';
+    }
+    if (graceDays > 0) {
+      return '未生效（平台容时 $graceDays 天，需申请）';
+    }
+    return '平台未配置容时';
+  }
 
   /// 待还金额 = 应还金额 - 已还金额（后端 `upcoming.remaining` 同口径）。
   double get remaining {
@@ -97,6 +137,12 @@ class BillItem {
       status: json['status'] as String? ?? 'pending',
       overdue: json['overdue'] as bool? ?? false,
       graceApplied: json['grace_applied'] as bool? ?? false,
+      graceDays: _toInt(json['grace_days']),
+      graceAuto: json['grace_auto'] as bool? ?? false,
+      graceHour: _toInt(json['grace_hour']),
+      graceOn: json['grace_on'] as bool? ?? false,
+      finalDue: json['final_due'] as String?,
+      inGrace: json['in_grace'] as bool? ?? false,
       note: json['note'] as String?,
     );
   }

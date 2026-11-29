@@ -1,12 +1,13 @@
 """账单应付额变更联动测试：PUT /finance/loan-bills/{id} 改 amount 后重算 paid_amount / status。"""
 
-from datetime import date
+from datetime import date, datetime
 from types import SimpleNamespace
 
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 
+from app.api.routes.finance.loans import _bill_upcoming_row
 from app.api.routes.finance.loans import router as loans_router
 from app.core.database import get_db
 from app.core.security import get_current_user
@@ -361,3 +362,53 @@ def test_update_repayment_switches_bill_and_resyncs_both(db_session):
     assert old_bill.status == "pending"
     assert new_bill.paid_amount == 50
     assert new_bill.status == "partial"
+
+
+def _grace_bill(**overrides) -> SimpleNamespace:
+    """构造只用于容时派生的一笔待还账单。"""
+    base = dict(
+        id=1,
+        platform_id=1,
+        bill_month=date(2026, 11, 1),
+        due_date=date(2026, 11, 28),
+        amount=100.0,
+        interest=0.0,
+        paid_amount=0.0,
+        status="pending",
+        grace_applied=False,
+    )
+    base.update(overrides)
+    return SimpleNamespace(**base)
+
+
+def test_bill_upcoming_row_auto_grace_not_overdue():
+    """平台容时自动生效：过了到期日但未到最终截止时刻，应标记容时中而不是逾期。"""
+    platform = SimpleNamespace(grace_days=4, grace_auto=True, grace_hour=17)
+    row = _bill_upcoming_row(_grace_bill(), platform, datetime(2026, 11, 29, 10, 0))
+    assert row["grace_on"] is True
+    assert row["final_due"] == "2026-12-02"
+    assert row["in_grace"] is True
+    assert row["overdue"] is False
+
+
+def test_bill_upcoming_row_applied_grace_and_expired():
+    """已申请容时同样顺延；超过最终截止时刻后才恢复为逾期。"""
+    platform = SimpleNamespace(grace_days=3, grace_auto=False, grace_hour=0)
+    applied = _bill_upcoming_row(
+        _grace_bill(grace_applied=True), platform, datetime(2026, 11, 29, 10, 0)
+    )
+    assert applied["in_grace"] is True
+    assert applied["overdue"] is False
+
+    not_applied = _bill_upcoming_row(
+        _grace_bill(), platform, datetime(2026, 11, 29, 10, 0)
+    )
+    assert not_applied["grace_on"] is False
+    assert not_applied["final_due"] == "2026-11-28"
+    assert not_applied["overdue"] is True
+
+    expired = _bill_upcoming_row(
+        _grace_bill(grace_applied=True), platform, datetime(2026, 12, 5, 10, 0)
+    )
+    assert expired["in_grace"] is False
+    assert expired["overdue"] is True

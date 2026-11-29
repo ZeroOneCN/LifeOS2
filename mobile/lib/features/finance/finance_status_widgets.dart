@@ -143,11 +143,14 @@ class BillRow extends StatelessWidget {
                       bill.dueDate == null
                           ? '未设置到期日'
                           : '到期 ${formatListDate(bill.dueDate)}'
-                              '${bill.overdue ? ' · 已逾期' : ''}',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+                                '${bill.inGrace ? ' · 容时中（至 ${formatListDate(bill.finalDue ?? bill.dueDate)}）' : bill.overdue ? ' · 已逾期' : ''}',
+                      maxLines: 2,
                       style: AppType.rowMeta.copyWith(
-                        color: bill.overdue ? tokens.red : tokens.text2,
+                        color: bill.overdue
+                            ? tokens.red
+                            : bill.inGrace
+                            ? tokens.orange
+                            : tokens.text2,
                       ),
                     ),
                   ],

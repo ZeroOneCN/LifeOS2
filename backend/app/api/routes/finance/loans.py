@@ -1,4 +1,4 @@
-from datetime import date, timedelta
+from datetime import date, datetime, time, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import select
@@ -69,11 +69,77 @@ def _platforms_stats(db: Session, days: int, user_id: int, start=None, end=None)
     }
 
 
+def _bill_upcoming_row(
+    bill: FinanceLoanBill,
+    platform: FinanceLoanPlatform | None,
+    now: datetime,
+) -> dict:
+    """单笔待还账单的展示数据（含容时派生）。
+
+    容时规则与通知扫描保持一致：平台配置了容时天数，且平台「自动生效」或
+    该笔账单已申请容时，才把最终还款日顺延；截止时刻为最终还款日当天的
+    `grace_hour` 点（0 表示当天结束）。逾期待还状态按最终截止时刻判断，
+    因此处于容时窗口内的账单不再显示为逾期。
+    """
+    grace_days = max(0, platform.grace_days or 0) if platform else 0
+    grace_on = bool(
+        grace_days and platform and (platform.grace_auto or bill.grace_applied)
+    )
+    grace_hour = (platform.grace_hour or 0) if platform else 0
+    if grace_on:
+        final_due = bill.due_date + timedelta(days=grace_days)
+        deadline = datetime.combine(
+            final_due,
+            time(grace_hour, 0) if grace_hour else time(23, 59, 59),
+        )
+    else:
+        final_due = bill.due_date
+        deadline = datetime.combine(final_due, time(23, 59, 59))
+    overdue = now > deadline
+    # 已过原到期日、但仍在容时窗口内：属于「最后一次机会」，单独标记供前端提示。
+    in_grace = bool(
+        grace_on
+        and not overdue
+        and now > datetime.combine(bill.due_date, time(23, 59, 59))
+    )
+    return {
+        "id": bill.id,
+        "platform_id": bill.platform_id,
+        "bill_month": bill.bill_month.isoformat(),
+        "due_date": bill.due_date.isoformat(),
+        "amount": bill.amount,
+        "interest": bill.interest or 0,
+        "paid_amount": bill.paid_amount,
+        # 剩余夹紧为非负：浮点累加误差会得到 -0.0
+        "remaining": max(0.0, round(bill.amount - bill.paid_amount, 2)),
+        "status": bill.status,
+        "grace_applied": bool(bill.grace_applied),
+        "grace_days": grace_days,
+        "grace_auto": bool(platform.grace_auto) if platform else False,
+        "grace_hour": grace_hour,
+        # 容时是否已生效（平台自动生效或该笔账单已申请）
+        "grace_on": grace_on,
+        # 实际截止日（含容时顺延）；未生效时等于到期日
+        "final_due": final_due.isoformat(),
+        "in_grace": in_grace,
+        "overdue": overdue,
+    }
+
+
 def _bills_stats(db: Session, days: int, user_id: int, start=None, end=None) -> dict:
-    today = date.today()
+    now = datetime.now()
+    today = now.date()
     rows = db.scalars(
         select(FinanceLoanBill).where(FinanceLoanBill.user_id == user_id)
     ).all()
+    platforms = {
+        p.id: p
+        for p in db.scalars(
+            select(FinanceLoanPlatform).where(
+                FinanceLoanPlatform.user_id == user_id
+            )
+        ).all()
+    }
     total = sum(r.amount for r in rows)
     paid = sum(r.paid_amount for r in rows)
     total_interest = sum(r.interest or 0 for r in rows)
@@ -86,20 +152,7 @@ def _bills_stats(db: Session, days: int, user_id: int, start=None, end=None) -> 
         status_count[r.status] = status_count.get(r.status, 0) + 1
 
     upcoming = [
-        {
-            "id": r.id,
-            "platform_id": r.platform_id,
-            "bill_month": r.bill_month.isoformat(),
-            "due_date": r.due_date.isoformat() if r.due_date else None,
-            "amount": r.amount,
-            "interest": r.interest or 0,
-            "paid_amount": r.paid_amount,
-            # 剩余夹紧为非负：浮点累加误差会得到 -0.0
-            "remaining": max(0.0, round(r.amount - r.paid_amount, 2)),
-            "status": r.status,
-            "grace_applied": bool(r.grace_applied),
-            "overdue": r.due_date < today if r.due_date else False,
-        }
+        _bill_upcoming_row(r, platforms.get(r.platform_id), now)
         for r in rows
         if r.status in ("pending", "partial")
         and r.due_date
