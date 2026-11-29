@@ -73,7 +73,7 @@ def overview(
     latest_steps = db.scalars(
         select(HealthSteps)
         .where(HealthSteps.user_id == user.id)
-        .order_by(HealthSteps.record_date.desc())
+        .order_by(HealthSteps.record_date.desc(), HealthSteps.period.desc())
         .limit(1)
     ).first()
     latest_vitals = db.scalars(

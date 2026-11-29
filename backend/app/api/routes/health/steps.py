@@ -88,15 +88,17 @@ def _register_fixed(router) -> None:
             .where(HealthSteps.user_id == user.id)
             .order_by(HealthSteps.record_date)
         ).all()
-        # 先按 (年-月, 日) 取每天最大值
+        # 先按 (年-月, 日) 取每天最晚时段的累计值
         day_max: dict[tuple[str, date], dict] = {}
         for r in rows:
             key_month = r.record_date.strftime("%Y-%m")
             dk = (key_month, r.record_date)
             steps = r.steps or 0
             cur = day_max.get(dk)
-            if cur is None or steps > cur["steps"]:
+            # 取「最晚时段」而非最大数值：补录更早时段不能覆盖当天总量
+            if cur is None or r.period > cur["period"]:
                 day_max[dk] = {
+                    "period": r.period,
                     "steps": steps,
                     "distance_km": r.distance_km or 0,
                     "calories": r.calories or 0,
@@ -149,15 +151,17 @@ def _register_fixed(router) -> None:
             if d is None:
                 d = by_day[r.record_date] = {
                     "date": r.record_date,
+                    "period": "",
                     "steps": 0,
                     "distance_km": 0.0,
                     "calories": 0.0,
                     "count": 0,
                 }
-            # 每日取最大值（同天多个时间段是累计序列，取最大的即当天代表值）
-            if steps > d["steps"]:
+            # 每日取「最晚时段」的累计值（同天多个时间段是累计序列）
+            if r.period > d["period"]:
                 by_day[r.record_date] = {
                     **d,
+                    "period": r.period,
                     "steps": steps,
                     "distance_km": r.distance_km or 0,
                     "calories": r.calories or 0,
@@ -273,9 +277,10 @@ def _steps_stats(db: Session, days: int, user_id: int) -> dict:
     for r in rows:
         steps = r.steps or 0
         d = by_day.get(r.record_date)
-        # 每日取最大值（同天多时段累计序列）
-        if d is None or steps > d["steps"]:
+        # 每日取「最晚时段」的累计值（同天多时段累计序列）
+        if d is None or r.period > d["period"]:
             by_day[r.record_date] = {
+                "period": r.period,
                 "steps": steps,
                 "distance_km": r.distance_km or 0,
                 "calories": r.calories or 0,

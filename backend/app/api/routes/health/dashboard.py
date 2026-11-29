@@ -102,14 +102,14 @@ def dashboard(
         {"record_date": d.isoformat(), "calories": round(v, 1)}
         for d, v in sorted(ex_by_day.items())
     ]
-    # 步数总数：每日取最大值后再求和（与步数页口径一致，避免同天多时段累计条目重复累加）
-    step_day_max: dict = {}
+    # 步数总数：每天取「最晚时段」的累计值后再求和（与步数页口径一致，避免重复累加）
+    step_day_latest: dict = {}
     for r in step_rows:
         steps = r.steps or 0
-        cur = step_day_max.get(r.record_date)
-        if cur is None or steps > cur:
-            step_day_max[r.record_date] = steps
-    step_total = sum(step_day_max.values())
+        cur = step_day_latest.get(r.record_date)
+        if cur is None or r.period > cur[1]:
+            step_day_latest[r.record_date] = (steps, r.period)
+    step_total = sum(v[0] for v in step_day_latest.values())
     exercise_count = len(ex_rows)
 
     # 身体成分趋势（取有记录的最近 N 个）

@@ -108,13 +108,13 @@ def build_report_data(db: Session, start: date, end: date, user_id: int) -> dict
         .where(HealthSteps.record_date >= start)
         .where(HealthSteps.record_date <= end)
     ).all()
-    step_by_day: dict[date, int] = {}
+    step_by_day: dict[date, tuple[int, str]] = {}
     for s in steps:
-        # 每日取最大值（同天多时段是累计序列，累加会失真）
+        # 每日取「最晚时段」的累计值（同天多时段是累计序列，累加会失真）
         cur = step_by_day.get(s.record_date)
-        if cur is None or s.steps > cur:
-            step_by_day[s.record_date] = s.steps
-    step_vals = list(step_by_day.values())
+        if cur is None or s.period > cur[1]:
+            step_by_day[s.record_date] = (s.steps or 0, s.period)
+    step_vals = [v[0] for v in step_by_day.values()]
 
     # ---- 体检 ----
     checkups = db.scalars(
