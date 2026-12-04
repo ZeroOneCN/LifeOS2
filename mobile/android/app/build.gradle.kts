@@ -33,6 +33,14 @@ android {
             // TODO: Add your own signing config for the release build.
             // Signing with the debug keys for now, so `flutter run --release` works.
             signingConfig = signingConfigs.getByName("debug")
+            // 发布包只保留 ARM。Flutter 的 --target-platform 管不到依赖里预编译 AAR
+            // 自带的 x86/x86_64 .so（如 libdartjni.so），这里在打包阶段剔除；
+            // 只限定 release，避免影响 x86_64 模拟器上的 debug 运行。
+            packaging {
+                jniLibs {
+                    excludes += setOf("lib/x86/**", "lib/x86_64/**")
+                }
+            }
         }
     }
 }

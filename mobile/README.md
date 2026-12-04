@@ -52,7 +52,8 @@ powershell -ExecutionPolicy Bypass -File ..\scripts\build_release_apk.ps1 `
 - 产物写入 `../backend/downloads/`（APK + `android.json`），目录不入库。
 - App「设置 → 关于 → 检查更新」读取 `GET /api/v1/app/releases/android`，按 versionCode 判断是否有新版本。
 - versionCode 必须大于已装版本；签名证书需与上一版一致，否则系统拒绝覆盖安装。
-- 当前线上版本：1.0.3（build 2013）。
+- 发布包只保留 ARM（`--target-platform android-arm64,android-arm`，release 打包阶段再排除 x86/x86_64 残留库），安装包由约 61 MB 降到约 39 MB；`flutter build apk --debug` 不受影响，仍可在 x86_64 模拟器运行。
+- 当前线上版本：1.0.10（build 2020）。
 
 ## 已知事项
 

@@ -66,14 +66,16 @@ function Find-BuildTool([string]$name) {
 }
 
 Write-Host "[1/5] 构建 release APK（build-number=$BuildNumber）..." -ForegroundColor Cyan
-# 只出 universal 包：清单只维护一个 versionCode，客户端不需要上报 ABI。
+# 只出单个多 ABI 包：清单只维护一个 versionCode，客户端不需要上报 ABI。
+# --target-platform 只保留 ARM（arm64-v8a + armeabi-v7a），去掉 x86_64：
+# 真机全是 ARM，x86_64 只给模拟器用，保留会白占约 20 MB 安装包体积。
 # 注意不要加 --split-per-abi，否则 Flutter 会给 versionCode 加 1000×ABI 偏移。
 if ($SkipBuild -and (Test-Path $apkSource)) {
     Write-Host "  复用已有产物：$apkSource" -ForegroundColor Yellow
 } else {
     Push-Location $mobileDir
     try {
-        & $flutter build apk --release --build-name $VersionName --build-number $BuildNumber
+        & $flutter build apk --release --target-platform android-arm64,android-arm --build-name $VersionName --build-number $BuildNumber
         if ($LASTEXITCODE -ne 0) { throw "flutter build 失败" }
     } finally {
         Pop-Location
