@@ -11,9 +11,11 @@ import '../../theme/app_tokens.dart';
 /// 债务还款 / 收款的底部弹层。
 ///
 /// 金额语义（与网贷相反，文案必须写清）：
-/// - `amount` = 本次清账金额（含优惠部分），默认填剩余未还；
+/// - `amount` = 本次还款总额（含利息、含优惠），默认填剩余本金；
+/// - `interest` = 其中利息，不冲减本金，仅累加到债务的已付利息；
 /// - `discount` = 其中优惠（减免/抵扣），实付 = amount - discount；
-/// - 后端剩余 = 剩余 - amount，归零即结清。
+/// - 后端剩余 = 剩余 -（amount - interest），归零即结清；
+/// - 只还利息：金额可留空，只填利息后点「仅还利息」，本金保持不变。
 ///
 /// 编辑模式复用同一弹层：提交走 `PATCH /finance/debts/{id}/payments/{pid}`，
 /// 并支持二次确认后删除该还款记录（后端会回滚剩余与状态）。
@@ -31,6 +33,7 @@ class DebtRepaySheet extends StatefulWidget {
 
 class _DebtRepaySheetState extends State<DebtRepaySheet> {
   late final TextEditingController _amount;
+  late final TextEditingController _interest;
   late final TextEditingController _discount;
   late final TextEditingController _note;
   late DateTime _date;
@@ -41,9 +44,9 @@ class _DebtRepaySheetState extends State<DebtRepaySheet> {
 
   bool get _isEdit => widget.payment != null;
 
-  /// 可用额度：编辑时把这条记录已占用的清账额加回剩余，避免误报超限。
+  /// 可用本金额度：编辑时把这条记录已冲减的本金加回剩余，避免误报超限。
   double get _limit =>
-      widget.debt.outstanding + (_isEdit ? widget.payment!.amount : 0);
+      widget.debt.outstanding + (_isEdit ? widget.payment!.principal : 0);
 
   /// 操作文案：借入是还款，借出是收款。
   String get _action => widget.debt.isLend ? '收款' : '还款';
@@ -58,6 +61,11 @@ class _DebtRepaySheetState extends State<DebtRepaySheet> {
           ? _plain(payment.amount)
           : (remaining > 0 ? remaining.toStringAsFixed(2) : ''),
     );
+    _interest = TextEditingController(
+      text: payment != null && payment.interest > 0
+          ? _plain(payment.interest)
+          : '',
+    );
     _discount = TextEditingController(
       text: payment != null && payment.discount > 0
           ? _plain(payment.discount)
@@ -69,6 +77,7 @@ class _DebtRepaySheetState extends State<DebtRepaySheet> {
     _date = parsed ?? DateTime.now();
     for (final TextEditingController controller in <TextEditingController>[
       _amount,
+      _interest,
       _discount,
     ]) {
       controller.addListener(_recalculate);
@@ -78,6 +87,7 @@ class _DebtRepaySheetState extends State<DebtRepaySheet> {
   @override
   void dispose() {
     _amount.dispose();
+    _interest.dispose();
     _discount.dispose();
     _note.dispose();
     super.dispose();
@@ -103,37 +113,59 @@ class _DebtRepaySheetState extends State<DebtRepaySheet> {
     return text.isEmpty ? null : double.tryParse(text);
   }
 
-  /// 当前输入的清账额、优惠、实付与剩余（无效输入按 0 处理，仅用于预览）。
-  ({double amount, double discount, double actual, double remaining})
-      get _preview {
-    final double amount = _parse(_amount) ?? 0;
+  /// 当前输入的总额、利息、冲减本金、优惠、实付与清账后剩余（仅用于预览）。
+  ({
+    double total,
+    double interest,
+    double principal,
+    double discount,
+    double actual,
+    double left,
+  }) get _preview {
+    final double typed = _parse(_amount) ?? 0;
+    final double interest = _parse(_interest) ?? 0;
+    // 只填利息时视为「只还利息」：还款总额自动取利息金额
+    final double total = typed > 0 ? typed : interest;
+    final double principal = total - interest < 0 ? 0 : total - interest;
     final double discount = _parse(_discount) ?? 0;
-    final double actual = amount - discount < 0 ? 0 : amount - discount;
-    final double remaining = widget.debt.outstanding - amount;
+    final double actual = total - discount < 0 ? 0 : total - discount;
+    final double left = widget.debt.outstanding - principal;
     return (
-      amount: amount,
+      total: total,
+      interest: interest,
+      principal: principal,
       discount: discount,
       actual: actual,
-      remaining: remaining < 0 ? 0 : remaining,
+      left: left < 0 ? 0 : left,
     );
   }
 
-  /// 提交前校验：与网页端一致（金额>0、优惠≥0、优惠≤清账额、清账额≤可用剩余）。
+  /// 提交前校验：总额/利息/优惠与本金上限，口径与网页端一致。
   String? _validate() {
-    final double? amount = _parse(_amount);
-    final double? discount = _parse(_discount);
-    if (amount == null || amount <= 0) {
-      return '本次清账金额必须大于 0';
+    final double typed = _parse(_amount) ?? 0;
+    final double interest = _parse(_interest) ?? 0;
+    // 金额留空时按利息金额兜底，支持「只还利息」
+    final double total = typed > 0 ? typed : interest;
+    if (total <= 0) {
+      return '请填写$_action金额或利息金额（只还利息可只填利息）';
     }
-    final double dsc = discount ?? 0;
-    if (dsc < 0) {
+    if (interest < 0) {
+      return '利息金额不能为负';
+    }
+    if (interest > total + 1e-6) {
+      return '利息金额不能大于$_action总额';
+    }
+    final double discount = _parse(_discount) ?? 0;
+    if (discount < 0) {
       return '优惠金额不能为负';
     }
-    if (dsc > amount + 1e-6) {
-      return '优惠金额不能大于清账金额';
+    if (discount > total + 1e-6) {
+      return '优惠金额不能大于$_action总额';
     }
-    if (amount > _limit + 1e-6) {
-      return '清账金额不能超过剩余 ${formatMoney(_limit)}';
+    final double principal = total - interest;
+    if (principal > _limit + 1e-6) {
+      return '本次可冲减本金 ${formatMoney(principal)}'
+          ' 不能超过剩余本金 ${formatMoney(_limit)}';
     }
     return null;
   }
@@ -148,7 +180,10 @@ class _DebtRepaySheetState extends State<DebtRepaySheet> {
     final AppScope scope = AppScope.of(context);
     final NavigatorState navigator = Navigator.of(context);
     final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
-    final double amount = _parse(_amount)!;
+    final double typed = _parse(_amount) ?? 0;
+    final double interest = _parse(_interest) ?? 0;
+    // 金额留空时按利息金额兜底，保证只还利息也能提交
+    final double amount = typed > 0 ? typed : interest;
     final double discount = _parse(_discount) ?? 0;
     final String dateText = _dateText(_date);
     setState(() {
@@ -159,6 +194,7 @@ class _DebtRepaySheetState extends State<DebtRepaySheet> {
       final Map<String, dynamic> payload = <String, dynamic>{
         'repay_date': dateText,
         'amount': double.parse(amount.toStringAsFixed(2)),
+        'interest': double.parse(interest.toStringAsFixed(2)),
         'discount': double.parse(discount.toStringAsFixed(2)),
         if (_note.text.trim().isNotEmpty) 'note': _note.text.trim(),
       };
@@ -197,7 +233,7 @@ class _DebtRepaySheetState extends State<DebtRepaySheet> {
           title: const Text('删除还款记录？'),
           content: Text(
             '将删除 ${widget.payment!.repayDate} 的$_action记录'
-            '（清账 ${formatMoney(widget.payment!.amount)}），'
+            '（$_action总额 ${formatMoney(widget.payment!.amount)}），'
             '并从债务剩余中回滚。删除后无法恢复。',
           ),
           actions: <Widget>[
@@ -247,8 +283,15 @@ class _DebtRepaySheetState extends State<DebtRepaySheet> {
   @override
   Widget build(BuildContext context) {
     final AppTokens tokens = AppTokens.of(context);
-    final ({double amount, double discount, double actual, double remaining})
-        preview = _preview;
+    final ({
+      double total,
+      double interest,
+      double principal,
+      double discount,
+      double actual,
+      double left,
+    })
+    preview = _preview;
     return Padding(
       padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
       child: SafeArea(
@@ -283,13 +326,33 @@ class _DebtRepaySheetState extends State<DebtRepaySheet> {
                 ),
                 _MoneyField(
                   controller: _amount,
-                  label: '本次清账（含优惠）',
-                  helper: '默认填剩余应还，可改小做部分$_action',
+                  label: '本次$_action总额（含利息/优惠）',
+                  helper: '默认填剩余本金；只还利息时可留空，填下方利息后点「仅还利息」',
+                ),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  spacing: 8,
+                  children: <Widget>[
+                    Expanded(
+                      child: _MoneyField(
+                        controller: _interest,
+                        label: '其中利息',
+                        helper: '利息不冲减本金，仅累加到已付利息',
+                      ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.only(top: 4),
+                      child: TextButton(
+                        onPressed: _applyInterestOnly,
+                        child: const Text('仅还利息'),
+                      ),
+                    ),
+                  ],
                 ),
                 _MoneyField(
                   controller: _discount,
                   label: '其中优惠',
-                  helper: '减免/抵扣券金额，实付 = 清账 - 优惠',
+                  helper: '减免/抵扣券金额，实付 = 总额 - 优惠',
                 ),
                 TextField(
                   controller: _note,
@@ -303,10 +366,12 @@ class _DebtRepaySheetState extends State<DebtRepaySheet> {
                 _PreviewBox(
                   title: '本次$_action预览',
                   lines: <String>[
+                    '$_action总额 ${formatMoney(preview.total)}'
+                        ' = 冲减本金 ${formatMoney(preview.principal)}'
+                        ' + 利息 ${formatMoney(preview.interest)}',
                     '实付 ${formatMoney(preview.actual)}'
-                        ' + 优惠 ${formatMoney(preview.discount)}'
-                        ' = 清账 ${formatMoney(preview.amount)}',
-                    '清账后剩余 ${formatMoney(preview.remaining)}',
+                        ' = 总额 − 优惠 ${formatMoney(preview.discount)}',
+                    '清账后剩余 ${formatMoney(preview.left)}',
                   ],
                 ),
                 if (_error != null) V2ErrorBanner(message: _error!),
@@ -337,6 +402,18 @@ class _DebtRepaySheetState extends State<DebtRepaySheet> {
         ),
       ),
     );
+  }
+
+  /// 「仅还利息」：把利息金额同步到还款总额，冲减本金为 0、本金保持不变。
+  void _applyInterestOnly() {
+    final double value = _parse(_interest) ?? _parse(_amount) ?? 0;
+    if (value <= 0) {
+      setState(() => _error = '请先填写利息金额');
+      return;
+    }
+    _interest.text = _plain(value);
+    _amount.text = _plain(value);
+    setState(() => _error = null);
   }
 
   /// 选择还款/收款日期（允许补录过去日期）。

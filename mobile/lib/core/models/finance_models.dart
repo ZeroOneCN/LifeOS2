@@ -330,6 +330,7 @@ class DebtPayment {
     required this.id,
     required this.repayDate,
     required this.amount,
+    this.interest = 0,
     required this.discount,
     required this.actual,
     this.note,
@@ -337,10 +338,19 @@ class DebtPayment {
 
   final int id;
   final String repayDate;
+
+  /// 本次还款总额（含利息、含优惠）。
   final double amount;
+
+  /// 其中利息：不冲减本金，仅累加到债务的已付利息。
+  final double interest;
+
   final double discount;
   final double actual;
   final String? note;
+
+  /// 冲减本金的部分 = 还款总额 − 利息。
+  double get principal => amount - interest < 0 ? 0 : amount - interest;
 
   factory DebtPayment.fromJson(Map<String, dynamic> json) {
     final double amount = _toDouble(json['amount']);
@@ -349,6 +359,7 @@ class DebtPayment {
       id: _toInt(json['id']),
       repayDate: json['repay_date'] as String? ?? '',
       amount: amount,
+      interest: _toDouble(json['interest']),
       discount: discount,
       actual: json['actual'] == null
           ? (amount - discount < 0 ? 0 : amount - discount)

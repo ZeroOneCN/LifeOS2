@@ -404,6 +404,13 @@ class _PaymentRow extends StatelessWidget {
                       style: AppType.rowTitle.copyWith(color: tokens.text),
                     ),
                   ),
+                  if (item.interest > 0) ...<Widget>[
+                    const SizedBox(width: 8),
+                    V2Badge(
+                      '利息 ${formatMoney(item.interest)}',
+                      tone: V2BadgeTone.warn,
+                    ),
+                  ],
                   if (item.discount > 0) ...<Widget>[
                     const SizedBox(width: 8),
                     V2Badge(
