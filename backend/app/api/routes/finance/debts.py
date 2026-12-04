@@ -118,37 +118,51 @@ def repay_debt(
     """债务还款：借入方向还钱减免，借出方向收款冲减；剩余归零自动结清，并记录还款明细。
 
     金额语义（与「账单管理 · 网贷还款」不同：网贷落库 amount=实付，写入接口收 payable=应付）：
-        amount   = 本次还款/清账金额（默认填剩余欠款，含优惠部分）
-        discount = 其中优惠金额（减免、抵扣券）
-        applied  = 清账额 = amount（优惠只是这笔还款的组成部分，不额外抵减）
-        实付     = amount - discount（实际付出的钱，派生值，不单独存储）
+        amount   = 本次还款总额（含利息、含优惠），即本次实际清账的总金额
+        interest = 其中利息金额（只还利息时 = amount），不冲减本金，仅累加到债务的已付利息
+        discount = 其中优惠金额（减免、抵扣券），实付 = amount - discount
+        principal= 冲减本金的部分 = amount - interest
+        remaining 减少 principal（剩余本金）
 
-    例：借款 100，还款 50，其中使用 10 元优惠 → 实付 40，但清账 50，剩余减少 50。
+    例：借款 100，本次还 50，其中 20 是利息、10 元优惠 → 实付 40，本金减少 30，剩余 70。
+    只还利息：amount = interest = 20 → 本金不变，剩余仍为 100。
     """
     debt = db.get(FinanceDebt, item_id)
     if not debt or debt.user_id != user.id:
         raise HTTPException(status_code=404, detail="债务记录不存在")
     if debt.status == "settled":
         raise HTTPException(status_code=400, detail="该债务已结清，无需还款")
-    amount = round(payload.amount, 2)  # 本次清账金额
+    amount = round(payload.amount, 2)  # 本次还款总额
+    interest = round(payload.interest or 0, 2)  # 其中利息
     discount = round(payload.discount or 0, 2)  # 其中优惠
+    if interest < 0:
+        raise HTTPException(status_code=400, detail="利息金额不能为负")
+    if interest > amount + 1e-6:
+        raise HTTPException(status_code=400, detail="利息金额不能大于还款金额")
     if discount < 0:
         raise HTTPException(status_code=400, detail="优惠金额不能为负")
     if discount > amount + 1e-6:
         raise HTTPException(status_code=400, detail="优惠金额不能大于还款金额")
+    principal = round(amount - interest, 2)  # 冲减本金的部分
     current = debt.remaining if debt.remaining is not None else debt.amount
-    if amount > current + 1e-6:
-        raise HTTPException(status_code=400, detail=f"还款金额不能超过剩余 {current:.2f}")
-    debt.remaining = round(current - amount, 2)
+    if principal > current + 1e-6:
+        raise HTTPException(
+            status_code=400,
+            detail=f"本次可冲减本金 {principal:.2f} 不能超过剩余本金 {current:.2f}",
+        )
+    debt.remaining = round(current - principal, 2)
     if debt.remaining <= 1e-6:
         debt.remaining = 0
         debt.status = "settled"
+    # 利息单独累计（不冲本金），供列表「利息」列展示
+    debt.interest_total = round((debt.interest_total or 0) + interest, 2)
     db.add(
         FinanceDebtPayment(
             user_id=user.id,
             debt_id=item_id,
             repay_date=payload.repay_date,
             amount=amount,
+            interest=interest,
             discount=discount,
             note=payload.note,
         )
@@ -162,6 +176,8 @@ def repay_debt(
         "status": debt.status,
         "repay": payload.repay_date,
         "amount": amount,
+        "interest": interest,
+        "principal": principal,
         "discount": discount,
         "actual": round(amount - discount, 2),
     }
@@ -187,7 +203,8 @@ def list_debt_payments(
             "id": r.id,
             "debt_id": r.debt_id,
             "repay_date": r.repay_date,
-            "amount": r.amount,  # 本次还款/清账金额
+            "amount": r.amount,  # 本次还款总额
+            "interest": r.interest or 0,  # 其中利息（不冲本金）
             "discount": r.discount or 0,  # 其中优惠金额
             "actual": round((r.amount or 0) - (r.discount or 0), 2),  # 实付（派生）
             "note": r.note,
@@ -204,9 +221,10 @@ def update_debt_payment(
     db: Session = Depends(get_db),
     user: UserProfile = Depends(get_current_user),
 ):
-    """修改一笔还款明细：更新日期、金额（还款额/优惠）、备注，并重新同步债务剩余金额。
+    """修改一笔还款明细：更新日期、金额（还款额/利息/优惠）、备注，并重新同步债务剩余金额。
 
-    金额语义与还款一致：剩余减少 amount（=清账额），discount 为其中优惠，实付 = amount - discount。
+    金额语义与还款一致：本金冲减 = amount - interest，剩余减少该值；discount 为其中优惠，
+    实付 = amount - discount；利息变动会同步回滚/累加到债务的已付利息。
     """
     debt = db.get(FinanceDebt, item_id)
     if not debt or debt.user_id != user.id:
@@ -215,26 +233,42 @@ def update_debt_payment(
     if not payment or payment.debt_id != item_id or payment.user_id != user.id:
         raise HTTPException(status_code=404, detail="还款明细不存在")
 
-    # 先回滚旧的清账额，再按新金额重新计算
+    # 先回滚旧的「本金冲减额」，再按新金额重新计算
     old_amount = payment.amount or 0
+    old_interest = payment.interest or 0
+    old_principal = round(old_amount - old_interest, 2)
     amount = round(payload.amount, 2)
+    interest = round(payload.interest or 0, 2)
     discount = round(payload.discount or 0, 2)
+    if interest < 0:
+        raise HTTPException(status_code=400, detail="利息金额不能为负")
+    if interest > amount + 1e-6:
+        raise HTTPException(status_code=400, detail="利息金额不能大于还款金额")
     if discount < 0:
         raise HTTPException(status_code=400, detail="优惠金额不能为负")
     if discount > amount + 1e-6:
         raise HTTPException(status_code=400, detail="优惠金额不能大于还款金额")
-    current = (debt.remaining if debt.remaining is not None else debt.amount) + old_amount
-    if amount > current + 1e-6:
-        raise HTTPException(status_code=400, detail=f"还款金额不能超过剩余 {current:.2f}")
+    principal = round(amount - interest, 2)
+    current = (debt.remaining if debt.remaining is not None else debt.amount) + old_principal
+    if principal > current + 1e-6:
+        raise HTTPException(
+            status_code=400,
+            detail=f"本次可冲减本金 {principal:.2f} 不能超过剩余本金 {current:.2f}",
+        )
 
     # 更新还款记录
     payment.repay_date = payload.repay_date
     payment.amount = amount
+    payment.interest = interest
     payment.discount = discount
     payment.note = payload.note
 
-    # 更新债务剩余
-    debt.remaining = round(current - amount, 2)
+    # 更新债务剩余（仅本金部分）
+    debt.remaining = round(current - principal, 2)
+    # 同步已付利息：扣回旧利息、累加新利息
+    debt.interest_total = round(
+        max(0.0, (debt.interest_total or 0) - old_interest + interest), 2
+    )
     if debt.remaining <= 1e-6:
         debt.remaining = 0
         debt.status = "settled"
@@ -247,6 +281,8 @@ def update_debt_payment(
         "remaining": debt.remaining,
         "status": debt.status,
         "amount": amount,
+        "interest": interest,
+        "principal": principal,
         "discount": discount,
         "actual": round(amount - discount, 2),
     }
@@ -266,12 +302,16 @@ def delete_debt_payment(
     payment = db.get(FinanceDebtPayment, payment_id)
     if not payment or payment.debt_id != item_id or payment.user_id != user.id:
         raise HTTPException(status_code=404, detail="还款明细不存在")
+    # 只回滚本金部分（利息不冲减本金），同时扣回已付利息
+    principal = (payment.amount or 0) - (payment.interest or 0)
     rest = (
-        (debt.remaining if debt.remaining is not None else debt.amount)
-        + (payment.amount or 0)
+        (debt.remaining if debt.remaining is not None else debt.amount) + principal
     )
     # 回滚不得超过本金总额
     debt.remaining = round(min(rest, debt.amount), 2)
+    debt.interest_total = round(
+        max(0.0, (debt.interest_total or 0) - (payment.interest or 0)), 2
+    )
     if debt.remaining > 1e-6 and debt.status == "settled":
         debt.status = "active"
     db.delete(payment)
@@ -283,12 +323,20 @@ def _recalc_debt_after_amount_change(db: Session, debt: FinanceDebt) -> None:
     """本金变更后按该债务的全部还款明细重算剩余与状态。
 
     口径与 `POST /finance/debts/{item_id}/repay` 完全一致：
-    `FinanceDebtPayment.amount` 是「清账额（含优惠）」，`discount` 只是其中优惠部分，
-    因此已还合计取 Σ payments.amount（不再额外扣减 discount）；
-    `remaining = amount − Σ payments.amount`，≤1e-6 归零并置为 settled。
+    `FinanceDebtPayment.amount` 是「本次还款总额（含利息、含优惠）」，`interest` 是其中利息部分（不冲本金），
+    因此已还本金合计取 Σ (payments.amount − payments.interest)；
+    `remaining = amount − Σ 已还本金`，≤1e-6 归零并置为 settled。
     """
     paid = db.scalar(
-        select(func.coalesce(func.sum(FinanceDebtPayment.amount), 0)).where(
+        select(
+            func.coalesce(
+                func.sum(
+                    func.coalesce(FinanceDebtPayment.amount, 0)
+                    - func.coalesce(FinanceDebtPayment.interest, 0)
+                ),
+                0,
+            )
+        ).where(
             FinanceDebtPayment.debt_id == debt.id,
             FinanceDebtPayment.user_id == debt.user_id,
         )

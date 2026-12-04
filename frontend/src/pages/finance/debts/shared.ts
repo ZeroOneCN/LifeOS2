@@ -29,7 +29,7 @@ export type DebtRecord = {
   status: 'active' | 'settled'
   note?: string
 }
-export type DebtPayment = { id: number; debt_id: number; repay_date: string; amount: number; discount?: number; actual?: number; note?: string }
+export type DebtPayment = { id: number; debt_id: number; repay_date: string; amount: number; interest?: number; discount?: number; actual?: number; note?: string }
 export const channelOptions = ['现金', '银行转账', '微信', '支付宝', '其他']
 export const channelMeta: Record<string, { className: string }> = {
   现金: { className: 'bg-muted text-muted-foreground' },

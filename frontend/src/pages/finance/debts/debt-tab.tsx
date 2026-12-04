@@ -83,12 +83,12 @@ export function DebtTab({ fmtMoney }: { fmtMoney: Fmt }) {
   const [dialog, setDialog] = useState<null | { editing?: DebtRecord }>(null)
   const [form, setForm] = useState<Record<string, string>>({})
   const [repayTarget, setRepayTarget] = useState<DebtRecord | null>(null)
-  const [repayForm, setRepayForm] = useState({ repay_date: '', amount: '', discount: '', note: '' })
+  const [repayForm, setRepayForm] = useState({ repay_date: '', amount: '', interest: '', discount: '', note: '' })
   const [detailTarget, setDetailTarget] = useState<DebtRecord | null>(null)
   const [payments, setPayments] = useState<DebtPayment[]>([])
   const [saving, setSaving] = useState(false)
   const [editPaymentTarget, setEditPaymentTarget] = useState<{ debt: DebtRecord; payment: DebtPayment } | null>(null)
-  const [editPaymentForm, setEditPaymentForm] = useState({ repay_date: '', amount: '', discount: '', note: '' })
+  const [editPaymentForm, setEditPaymentForm] = useState({ repay_date: '', amount: '', interest: '', discount: '', note: '' })
   const { confirm, dialog: confirmDialog } = useConfirm({ title: '确认删除', description: '确定删除这条记录吗？此操作不可恢复。' })
 
   const totalPages = Math.max(1, Math.ceil(total / 10))
@@ -156,18 +156,26 @@ export function DebtTab({ fmtMoney }: { fmtMoney: Fmt }) {
   }
 
   const openRepay = (d: DebtRecord) => {
-    setRepayForm({ repay_date: new Date().toISOString().slice(0, 10), amount: String(remaining(d)), discount: '', note: '' })
+    setRepayForm({ repay_date: new Date().toISOString().slice(0, 10), amount: String(remaining(d)), interest: '', discount: '', note: '' })
     setRepayTarget(d)
   }
-  // 实际金额（实付）= 还款金额（清账额）- 优惠金额，实付为派生展示值
+  // 实际金额（实付）= 还款总额 - 优惠金额，实付为派生展示值
   const actualOf = (amount: string, discount: string) =>
     Math.max(0, (Number(amount) || 0) - (Number(discount) || 0))
+  // 冲减本金 = 还款总额 - 其中利息（利息不减少本金）
+  const principalOf = (amount: string, interest: string) =>
+    Math.max(0, (Number(amount) || 0) - (Number(interest) || 0))
   const submitRepay = async () => {
     if (!repayTarget) return
-    const amount = Number(repayForm.amount) || 0  // 本次清账金额
+    const amount = Number(repayForm.amount) || 0  // 本次还款总额
+    const interest = Number(repayForm.interest) || 0  // 其中利息
     const discount = Number(repayForm.discount) || 0
     if (!repayForm.amount || amount <= 0) {
       toast.error('请填写有效的还款金额')
+      return
+    }
+    if (interest < 0 || interest > amount) {
+      toast.error('利息金额需在 0 与还款金额之间')
       return
     }
     if (discount < 0) {
@@ -178,15 +186,16 @@ export function DebtTab({ fmtMoney }: { fmtMoney: Fmt }) {
       toast.error('优惠金额不能大于还款金额')
       return
     }
+    const principal = Math.round((amount - interest) * 100) / 100
     const remain = remaining(repayTarget)
-    if (amount > remain + 1e-6) {
-      toast.error('还款金额超过剩余', { description: `剩余 ${fmtMoney(remain)}` })
+    if (principal > remain + 1e-6) {
+      toast.error('冲减本金超过剩余', { description: `剩余本金 ${fmtMoney(remain)}` })
       return
     }
     setSaving(true)
     try {
       await api.post(`/finance/debts/${repayTarget.id}/repay`, {
-        repay_date: repayForm.repay_date, amount, discount, note: repayForm.note || null,
+        repay_date: repayForm.repay_date, amount, interest, discount, note: repayForm.note || null,
       })
       setRepayTarget(null)
       await load()
@@ -230,7 +239,8 @@ export function DebtTab({ fmtMoney }: { fmtMoney: Fmt }) {
   const openEditPayment = (p: DebtPayment, d: DebtRecord) => {
     setEditPaymentForm({
       repay_date: p.repay_date,
-      amount: String(p.amount || 0),  // 还款/清账金额（含优惠部分）
+      amount: String(p.amount || 0),  // 本次还款总额（含利息、含优惠）
+      interest: String(p.interest ?? 0),
       discount: String(p.discount ?? 0),
       note: p.note ?? '',
     })
@@ -240,7 +250,8 @@ export function DebtTab({ fmtMoney }: { fmtMoney: Fmt }) {
   const submitEditPayment = async () => {
     if (!editPaymentTarget) return
     const { debt, payment } = editPaymentTarget
-    const amount = Number(editPaymentForm.amount) || 0  // 本次清账金额
+    const amount = Number(editPaymentForm.amount) || 0  // 本次还款总额
+    const interest = Number(editPaymentForm.interest) || 0
     const discount = Number(editPaymentForm.discount) || 0
     if (!editPaymentForm.repay_date || !editPaymentForm.amount) {
       toast.error('请填写日期和金额')
@@ -248,6 +259,10 @@ export function DebtTab({ fmtMoney }: { fmtMoney: Fmt }) {
     }
     if (amount <= 0) {
       toast.error('请填写有效的还款金额')
+      return
+    }
+    if (interest < 0 || interest > amount) {
+      toast.error('利息金额需在 0 与还款金额之间')
       return
     }
     if (discount < 0 || discount > amount) {
@@ -259,6 +274,7 @@ export function DebtTab({ fmtMoney }: { fmtMoney: Fmt }) {
       await api.patch(`/finance/debts/${debt.id}/payments/${payment.id}`, {
         repay_date: editPaymentForm.repay_date,
         amount,
+        interest,
         discount,
         note: editPaymentForm.note || null,
       })
@@ -443,7 +459,7 @@ export function DebtTab({ fmtMoney }: { fmtMoney: Fmt }) {
             <div className="space-y-2"><Label>额度使用(总额) *</Label><Input type="number" min={0} step="0.01" value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} /></div>
             <div className="space-y-2"><Label>剩余债务</Label><Input type="number" min={0} step="0.01" value={form.remaining} onChange={(e) => setForm({ ...form, remaining: e.target.value })} /></div>
             <div className="space-y-2"><Label>年利率(%)</Label><Input type="number" step="0.01" min={0} value={form.interest_rate} onChange={(e) => setForm({ ...form, interest_rate: e.target.value })} placeholder="参考备注" /></div>
-            <div className="space-y-2"><Label>应付利息总额</Label><Input type="number" step="0.01" min={0} value={form.interest_total} onChange={(e) => setForm({ ...form, interest_total: e.target.value })} placeholder="0 表示不计息" /></div>
+            <div className="space-y-2"><Label className="flex items-center gap-1">已付利息<Hint text="还款时填写的利息会自动累加到这里，也可手动修正" /></Label><Input type="number" step="0.01" min={0} value={form.interest_total} onChange={(e) => setForm({ ...form, interest_total: e.target.value })} placeholder="累计已付利息，0 表示未付息" /></div>
             <div className="space-y-2"><Label>还款日</Label><DatePicker value={form.due_date} onChange={(v) => setForm({ ...form, due_date: v })} /></div>
             <div className="space-y-2"><Label>状态</Label>
               <Select value={form.status} onValueChange={(v) => setForm({ ...form, status: v })}>
@@ -472,14 +488,27 @@ export function DebtTab({ fmtMoney }: { fmtMoney: Fmt }) {
           <div className="grid grid-cols-2 gap-4">
             <div className="space-y-2"><Label>日期 *</Label><DatePicker value={repayForm.repay_date} onChange={(v) => setRepayForm({ ...repayForm, repay_date: v })} /></div>
             <div className="space-y-2">
-              <Label className="flex items-center gap-1">{repayTarget?.direction === 'borrow' ? '还款金额' : '收款金额'} *<Hint text="本次清账金额（含优惠部分），剩余将按此金额减少" /></Label>
+              <Label className="flex items-center gap-1">{repayTarget?.direction === 'borrow' ? '还款金额' : '收款金额'} *<Hint text="本次付出的总金额（含利息、含优惠）" /></Label>
               <Input type="number" min={0.01} step="0.01" value={repayForm.amount} onChange={(e) => setRepayForm({ ...repayForm, amount: e.target.value })} />
+            </div>
+            <div className="space-y-2">
+              <div className="flex items-center justify-between">
+                <Label className="flex items-center gap-1">其中利息<Hint text="本次还款里属于利息的部分，不冲减本金。只还利息时把还款金额全部填在这里，本金不变。" /></Label>
+                <button
+                  type="button"
+                  className="text-xs text-info hover:underline"
+                  onClick={() => setRepayForm({ ...repayForm, interest: repayForm.amount })}
+                >
+                  仅还利息
+                </button>
+              </div>
+              <Input type="number" min={0} step="0.01" value={repayForm.interest} onChange={(e) => setRepayForm({ ...repayForm, interest: e.target.value })} placeholder="0.00" />
             </div>
             <div className="space-y-2">
               <Label className="flex items-center gap-1">优惠金额<Hint text="减免 / 抵扣券金额（含在此次还款内）" /></Label>
               <Input type="number" min={0} step="0.01" value={repayForm.discount} onChange={(e) => setRepayForm({ ...repayForm, discount: e.target.value })} placeholder="0.00" />
             </div>
-            <div className="space-y-2">
+            <div className="col-span-2 space-y-2">
               <Label className="flex items-center gap-1">实际{repayTarget?.direction === 'borrow' ? '还款' : '收款'}（实付）<Hint text="实付 = 还款金额 − 优惠" /></Label>
               <div className="flex h-9 items-center justify-end rounded-md bg-muted px-3 text-lg font-extrabold text-success">
                 {fmtMoney(actualOf(repayForm.amount, repayForm.discount))}
@@ -489,13 +518,13 @@ export function DebtTab({ fmtMoney }: { fmtMoney: Fmt }) {
           </div>
           {repayTarget && (
             <p className="text-xs text-muted-foreground">
-              本次清账 <span className="font-semibold text-success">{fmtMoney(Number(repayForm.amount) || 0)}</span>
-              {' = 实付 '}
+              冲减本金 <span className="font-semibold text-info">{fmtMoney(principalOf(repayForm.amount, repayForm.interest))}</span>
+              {' · 其中利息 '}
+              <span className="font-semibold text-warning">{fmtMoney(Number(repayForm.interest) || 0)}</span>
+              {' · 实付 '}
               <span className="font-semibold text-success">{fmtMoney(actualOf(repayForm.amount, repayForm.discount))}</span>
-              {' + 优惠 '}
-              <span className="font-semibold text-warning">{fmtMoney(Number(repayForm.discount) || 0)}</span>
               {' · 清账后剩余 '}
-              <span className="font-semibold text-danger">{fmtMoney(Math.max(0, remaining(repayTarget) - (Number(repayForm.amount) || 0)))}</span>
+              <span className="font-semibold text-danger">{fmtMoney(Math.max(0, remaining(repayTarget) - principalOf(repayForm.amount, repayForm.interest)))}</span>
             </p>
           )}
           <DialogFooter>
@@ -534,6 +563,8 @@ export function DebtTab({ fmtMoney }: { fmtMoney: Fmt }) {
             <p className="text-xs text-muted-foreground">
               还款合计 <span className="font-semibold text-muted-foreground">{fmtMoney(payments.reduce((s, p) => s + (p.amount || 0), 0))}</span>
               {' · '}
+              其中利息合计 <span className="font-semibold text-warning">{fmtMoney(payments.reduce((s, p) => s + (p.interest ?? 0), 0))}</span>
+              {' · '}
               其中优惠合计 <span className="font-semibold text-warning">{fmtMoney(payments.reduce((s, p) => s + (p.discount ?? 0), 0))}</span>
               {' · '}
               实付合计 <span className="font-semibold text-success">{fmtMoney(payments.reduce((s, p) => s + ((p.amount || 0) - (p.discount ?? 0)), 0))}</span>
@@ -551,6 +582,9 @@ export function DebtTab({ fmtMoney }: { fmtMoney: Fmt }) {
                   </div>
                   <div className="flex shrink-0 items-center gap-3">
                     <span className="text-muted-foreground">还款 {fmtMoney(p.amount || 0)}</span>
+                    {(p.interest ?? 0) > 0 && (
+                      <span className="text-warning">利息 {fmtMoney(p.interest ?? 0)}</span>
+                    )}
                     {(p.discount ?? 0) > 0 && (
                       <span className="text-warning">优惠 {fmtMoney(p.discount ?? 0)}</span>
                     )}
@@ -581,8 +615,12 @@ export function DebtTab({ fmtMoney }: { fmtMoney: Fmt }) {
           <div className="grid grid-cols-2 gap-4">
             <div className="space-y-2"><Label>日期 *</Label><DatePicker value={editPaymentForm.repay_date} onChange={(v) => setEditPaymentForm({ ...editPaymentForm, repay_date: v })} /></div>
             <div className="space-y-2">
-              <Label className="flex items-center gap-1">还款金额 *<Hint text="本次清账金额（含优惠部分），剩余将按此金额减少" /></Label>
+              <Label className="flex items-center gap-1">还款金额 *<Hint text="本次付出的总金额（含利息、含优惠）" /></Label>
               <Input type="number" min={0.01} step="0.01" value={editPaymentForm.amount} onChange={(e) => setEditPaymentForm({ ...editPaymentForm, amount: e.target.value })} />
+            </div>
+            <div className="space-y-2">
+              <Label className="flex items-center gap-1">其中利息<Hint text="本次还款里属于利息的部分，不冲减本金。只还利息时把还款金额全部填在这里。" /></Label>
+              <Input type="number" min={0} step="0.01" value={editPaymentForm.interest} onChange={(e) => setEditPaymentForm({ ...editPaymentForm, interest: e.target.value })} placeholder="0.00" />
             </div>
             <div className="space-y-2">
               <Label className="flex items-center gap-1">优惠金额<Hint text="减免 / 抵扣券金额（含在此次还款内）" /></Label>
