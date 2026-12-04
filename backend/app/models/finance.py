@@ -300,10 +300,11 @@ class FinanceDebt(TimestampMixin, UserOwned, Base):
     name: Mapped[str] = mapped_column(String(128))  # 债务名称
     direction: Mapped[str] = mapped_column(String(8), index=True)  # lend=借出 / borrow=借入
     counterparty: Mapped[str | None] = mapped_column(String(64))  # 对方（借款人/债权人）
-    amount: Mapped[float] = mapped_column(Float)  # 总金额（本金）
-    remaining: Mapped[float | None] = mapped_column(Float)  # 剩余未还/未收金额
-    interest_rate: Mapped[float | None] = mapped_column(Float)  # 年利率（%）
-    interest_total: Mapped[float | None] = mapped_column(Float, default=0)  # 累计应付/已付利息总额
+    # 金额用 Double（双精度）：MySQL FLOAT 单精度只有约 7 位有效数字，19821.17 会被存成 19821.2
+    amount: Mapped[float] = mapped_column(Double)  # 总金额（本金）
+    remaining: Mapped[float | None] = mapped_column(Double)  # 剩余未还/未收金额
+    interest_rate: Mapped[float | None] = mapped_column(Double)  # 年利率（%）
+    interest_total: Mapped[float | None] = mapped_column(Double, default=0)  # 累计应付/已付利息总额
     channel: Mapped[str | None] = mapped_column(String(16))  # 途径：现金/银行转账/微信/支付宝/其他
     due_date: Mapped[date | None] = mapped_column(Date)  # 到期日
     status: Mapped[str] = mapped_column(String(16), default="active")  # active=进行中 / settled=已结清
@@ -318,9 +319,9 @@ class FinanceDebtPayment(TimestampMixin, UserOwned, Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     debt_id: Mapped[int] = mapped_column(Integer, index=True)  # 关联债务
     repay_date: Mapped[date] = mapped_column(Date, index=True)  # 还款/收款日期
-    amount: Mapped[float] = mapped_column(Float)  # 本次还款总额（含利息、含优惠）
-    interest: Mapped[float | None] = mapped_column(Float, default=0)  # 其中利息金额（不冲减本金，仅累计利息）
-    discount: Mapped[float | None] = mapped_column(Float, default=0)  # 其中优惠金额（实付 = 还款金额 - 优惠）
+    amount: Mapped[float] = mapped_column(Double)  # 本次还款总额（含利息、含优惠）
+    interest: Mapped[float | None] = mapped_column(Double, default=0)  # 其中利息金额（不冲减本金，仅累计利息）
+    discount: Mapped[float | None] = mapped_column(Double, default=0)  # 其中优惠金额（实付 = 还款金额 - 优惠）
     note: Mapped[str | None] = mapped_column(Text)  # 备注
 
 
