@@ -53,6 +53,7 @@ import { PaginationBar } from '@/components/ui/pagination-bar'
 
 import {
   judge,
+  fmtNum,
   fmtRange,
   resultMeta,
   RESULT_RANK,
@@ -151,7 +152,7 @@ export function CheckupPage() {
     setRecordItems([
       {
         item_name: row.item_name,
-        value: String(row.value ?? ''),
+        value: fmtNum(row.value),
         unit: row.unit ?? '',
         ref_low: row.ref_low ?? null,
         ref_high: row.ref_high ?? null,
@@ -281,8 +282,8 @@ export function CheckupPage() {
       item_name: t.item_name,
       category: t.category ?? '',
       unit: t.unit ?? '',
-      ref_low: String(t.ref_low ?? ''),
-      ref_high: String(t.ref_high ?? ''),
+      ref_low: fmtNum(t.ref_low),
+      ref_high: fmtNum(t.ref_high),
     })
     setTemplateFormOpen(true)
   }
@@ -546,7 +547,7 @@ export function CheckupPage() {
                   <TableRow key={row.id}>
                     <TableCell>{row.check_date}</TableCell>
                     <TableCell>{row.item_name}</TableCell>
-                    <TableCell>{row.value != null ? row.value : '—'}</TableCell>
+                    <TableCell>{row.value != null ? fmtNum(row.value) : '—'}</TableCell>
                     <TableCell>{row.unit ?? '—'}</TableCell>
                     <TableCell>{row.reference_range ?? '—'}</TableCell>
                     <TableCell>
@@ -994,7 +995,7 @@ export function CheckupPage() {
                       <Input
                         type="number"
                         step="0.01"
-                        value={it.ref_low ?? ''}
+                        value={fmtNum(it.ref_low)}
                         placeholder="下限"
                         onChange={(e) => setPanelItem(idx, { ref_low: e.target.value === '' ? null : Number(e.target.value) })}
                         className="h-8 w-20"
@@ -1002,7 +1003,7 @@ export function CheckupPage() {
                       <Input
                         type="number"
                         step="0.01"
-                        value={it.ref_high ?? ''}
+                        value={fmtNum(it.ref_high)}
                         placeholder="上限"
                         onChange={(e) => setPanelItem(idx, { ref_high: e.target.value === '' ? null : Number(e.target.value) })}
                         className="h-8 w-20"

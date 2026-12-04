@@ -5,7 +5,7 @@ import { Badge } from '@/components/ui/badge'
 import { Card, CardContent } from '@/components/ui/card'
 import { Tip } from '@/components/ui/tip'
 
-import { STAT_TONE, deltaOf, fmtRange, resultMeta, type CheckupStats } from './shared'
+import { STAT_TONE, deltaOf, fmtNum, fmtRange, resultMeta, type CheckupStats } from './shared'
 
 /** 顶部概览统计卡：点击可按该状态筛选下方指标概览。 */
 export function StatCard({
@@ -90,7 +90,7 @@ export function IndicatorCard({ item }: { item: CheckupStats['items'][number] })
       </div>
       <div className="shrink-0 text-right">
         <div className="text-lg font-semibold tabular-nums">
-          {item.latest?.value != null ? item.latest.value : '—'}
+          {item.latest?.value != null ? fmtNum(item.latest.value) : '—'}
           <span className="ml-1 text-xs font-normal text-muted-foreground">{item.unit ?? ''}</span>
         </div>
         <TrendHint delta={delta} />

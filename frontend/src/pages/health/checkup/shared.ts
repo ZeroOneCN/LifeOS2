@@ -60,11 +60,21 @@ export function judge(value: string, lo?: number | null, hi?: number | null): st
   return 'normal'
 }
 
+/**
+ * 数值展示格式化：最多保留 3 位小数并去掉末尾 0（如 9.300000190734863 → 9.3、132.0 → 132）。
+ * 体检指标真实精度不超过 3 位，仅用于消除浮点存储噪声。
+ * @param v 原始数值，空值返回空字符串（适合回填输入框）
+ */
+export function fmtNum(v?: number | null): string {
+  if (v == null || Number.isNaN(v)) return ''
+  return String(Number(v.toFixed(3)))
+}
+
 export function fmtRange(lo?: number | null, hi?: number | null): string {
   if (lo == null && hi == null) return ''
-  if (lo != null && hi != null) return `${lo}~${hi}`
-  if (lo != null) return `≥${lo}`
-  return `≤${hi}`
+  if (lo != null && hi != null) return `${fmtNum(lo)}~${fmtNum(hi)}`
+  if (lo != null) return `≥${fmtNum(lo)}`
+  return `≤${fmtNum(hi)}`
 }
 
 /** 结果严重度排序：偏高/偏低（异常）优先，正常次之，未判定最后。 */
