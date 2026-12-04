@@ -4,7 +4,7 @@ from sqlalchemy import (
     Boolean,
     Date,
     DateTime,
-    Float,
+    Double,
     Index,
     Integer,
     String,
@@ -56,9 +56,9 @@ class HealthVitalsSleep(TimestampMixin, UserOwned, Base):
     blood_pressure_high: Mapped[int | None] = mapped_column(Integer)  # 高压
     blood_pressure_low: Mapped[int | None] = mapped_column(Integer)  # 低压
     heart_rate: Mapped[int | None] = mapped_column(Integer)  # 心率
-    blood_oxygen: Mapped[float | None] = mapped_column(Float)  # 血氧饱和度 %
-    blood_glucose: Mapped[float | None] = mapped_column(Float)  # 血糖 mmol/L
-    body_temp: Mapped[float | None] = mapped_column(Float)  # 体温 ℃
+    blood_oxygen: Mapped[float | None] = mapped_column(Double)  # 血氧饱和度 %
+    blood_glucose: Mapped[float | None] = mapped_column(Double)  # 血糖 mmol/L
+    body_temp: Mapped[float | None] = mapped_column(Double)  # 体温 ℃
     bedtime: Mapped[time | None] = mapped_column(Time)  # 睡觉时间
     wake_time: Mapped[time | None] = mapped_column(Time)  # 起床时间
     sleep_duration_min: Mapped[int | None] = mapped_column(Integer)  # 总睡眠(分钟) 由 bedtime/wake_time 自动计算
@@ -70,7 +70,7 @@ class HealthVitalsSleep(TimestampMixin, UserOwned, Base):
     # 手环蓝牙自动采集的心率统计（按天聚合；与手工填写的 heart_rate 独立保存，避免覆盖）
     hr_min: Mapped[int | None] = mapped_column(Integer)  # 当日有效样本最低心率
     hr_max: Mapped[int | None] = mapped_column(Integer)  # 当日有效样本最高心率
-    hr_avg: Mapped[float | None] = mapped_column(Float)  # 当日有效样本平均心率
+    hr_avg: Mapped[float | None] = mapped_column(Double)  # 当日有效样本平均心率
     hr_samples: Mapped[int | None] = mapped_column(Integer)  # 当日有效样本数
     hr_source: Mapped[str | None] = mapped_column(String(16))  # 数据来源 xiaomi/standard
     hr_measured_at: Mapped[datetime | None] = mapped_column(DateTime)  # 最近一次采集时间
@@ -85,8 +85,8 @@ class HealthFitness(TimestampMixin, UserOwned, Base):
     record_date: Mapped[date] = mapped_column(Date, index=True)
     exercise_type: Mapped[str] = mapped_column(String(32))  # 运动类型
     duration_min: Mapped[int] = mapped_column(Integer)  # 时长(分钟)
-    calories: Mapped[float | None] = mapped_column(Float)  # 消耗千卡(按MET自动推算)
-    distance_km: Mapped[float | None] = mapped_column(Float)  # 距离 km
+    calories: Mapped[float | None] = mapped_column(Double)  # 消耗千卡(按MET自动推算)
+    distance_km: Mapped[float | None] = mapped_column(Double)  # 距离 km
     note: Mapped[str | None] = mapped_column(Text)
 
 
@@ -99,11 +99,11 @@ class HealthDiet(TimestampMixin, UserOwned, Base):
     record_date: Mapped[date] = mapped_column(Date, index=True)
     meal_type: Mapped[str] = mapped_column(String(16))  # breakfast/lunch/dinner/snack
     food_name: Mapped[str] = mapped_column(String(64))  # 食物名称
-    weight_g: Mapped[float] = mapped_column(Float)  # 重量(克)
-    calories: Mapped[float] = mapped_column(Float)  # 热量(千卡)
-    protein: Mapped[float | None] = mapped_column(Float)  # 蛋白质(g)
-    carbs: Mapped[float | None] = mapped_column(Float)  # 碳水(g)
-    fat: Mapped[float | None] = mapped_column(Float)  # 脂肪(g)
+    weight_g: Mapped[float] = mapped_column(Double)  # 重量(克)
+    calories: Mapped[float] = mapped_column(Double)  # 热量(千卡)
+    protein: Mapped[float | None] = mapped_column(Double)  # 蛋白质(g)
+    carbs: Mapped[float | None] = mapped_column(Double)  # 碳水(g)
+    fat: Mapped[float | None] = mapped_column(Double)  # 脂肪(g)
     note: Mapped[str | None] = mapped_column(Text)
 
 
@@ -115,29 +115,29 @@ class HealthBody(TimestampMixin, UserOwned, Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     record_date: Mapped[date] = mapped_column(Date, index=True)
     gender: Mapped[str | None] = mapped_column(String(8))  # male/female
-    height_cm: Mapped[float | None] = mapped_column(Float)  # 身高 cm
-    weight_kg: Mapped[float | None] = mapped_column(Float)  # 体重 kg
-    bmi: Mapped[float | None] = mapped_column(Float)  # BMI(自动计算)
-    body_fat_percent: Mapped[float | None] = mapped_column(Float)  # 体脂率 %
-    fat_mass_kg: Mapped[float | None] = mapped_column(Float)  # 脂肪量 kg
-    visceral_fat: Mapped[float | None] = mapped_column(Float)  # 内脏脂肪等级
-    subcutaneous_fat_percent: Mapped[float | None] = mapped_column(Float)  # 皮下脂肪率 %
-    subcutaneous_fat_kg: Mapped[float | None] = mapped_column(Float)  # 皮下脂肪量 kg
-    muscle_percent: Mapped[float | None] = mapped_column(Float)  # 肌肉率 %
-    muscle_kg: Mapped[float | None] = mapped_column(Float)  # 肌肉量 kg
-    skeletal_muscle_percent: Mapped[float | None] = mapped_column(Float)  # 骨骼肌率 %
-    skeletal_muscle_kg: Mapped[float | None] = mapped_column(Float)  # 骨骼肌量 kg
-    water_percent: Mapped[float | None] = mapped_column(Float)  # 水分率 %
-    water_kg: Mapped[float | None] = mapped_column(Float)  # 水分量 kg
-    protein_percent: Mapped[float | None] = mapped_column(Float)  # 蛋白质占比 %
-    protein_kg: Mapped[float | None] = mapped_column(Float)  # 蛋白质含量 kg
-    bone_percent: Mapped[float | None] = mapped_column(Float)  # 骨量占比 %
-    bone_kg: Mapped[float | None] = mapped_column(Float)  # 骨量 kg
-    foot_length_cm: Mapped[float | None] = mapped_column(Float)  # 足长 cm
-    hip_circumference_cm: Mapped[float | None] = mapped_column(Float)  # 臀围 cm
-    waist_circumference_cm: Mapped[float | None] = mapped_column(Float)  # 腰围 cm
-    chest_circumference_cm: Mapped[float | None] = mapped_column(Float)  # 胸围 cm
-    neck_circumference_cm: Mapped[float | None] = mapped_column(Float)  # 颈围 cm
+    height_cm: Mapped[float | None] = mapped_column(Double)  # 身高 cm
+    weight_kg: Mapped[float | None] = mapped_column(Double)  # 体重 kg
+    bmi: Mapped[float | None] = mapped_column(Double)  # BMI(自动计算)
+    body_fat_percent: Mapped[float | None] = mapped_column(Double)  # 体脂率 %
+    fat_mass_kg: Mapped[float | None] = mapped_column(Double)  # 脂肪量 kg
+    visceral_fat: Mapped[float | None] = mapped_column(Double)  # 内脏脂肪等级
+    subcutaneous_fat_percent: Mapped[float | None] = mapped_column(Double)  # 皮下脂肪率 %
+    subcutaneous_fat_kg: Mapped[float | None] = mapped_column(Double)  # 皮下脂肪量 kg
+    muscle_percent: Mapped[float | None] = mapped_column(Double)  # 肌肉率 %
+    muscle_kg: Mapped[float | None] = mapped_column(Double)  # 肌肉量 kg
+    skeletal_muscle_percent: Mapped[float | None] = mapped_column(Double)  # 骨骼肌率 %
+    skeletal_muscle_kg: Mapped[float | None] = mapped_column(Double)  # 骨骼肌量 kg
+    water_percent: Mapped[float | None] = mapped_column(Double)  # 水分率 %
+    water_kg: Mapped[float | None] = mapped_column(Double)  # 水分量 kg
+    protein_percent: Mapped[float | None] = mapped_column(Double)  # 蛋白质占比 %
+    protein_kg: Mapped[float | None] = mapped_column(Double)  # 蛋白质含量 kg
+    bone_percent: Mapped[float | None] = mapped_column(Double)  # 骨量占比 %
+    bone_kg: Mapped[float | None] = mapped_column(Double)  # 骨量 kg
+    foot_length_cm: Mapped[float | None] = mapped_column(Double)  # 足长 cm
+    hip_circumference_cm: Mapped[float | None] = mapped_column(Double)  # 臀围 cm
+    waist_circumference_cm: Mapped[float | None] = mapped_column(Double)  # 腰围 cm
+    chest_circumference_cm: Mapped[float | None] = mapped_column(Double)  # 胸围 cm
+    neck_circumference_cm: Mapped[float | None] = mapped_column(Double)  # 颈围 cm
     note: Mapped[str | None] = mapped_column(Text)
 
 
@@ -156,9 +156,9 @@ class HealthSteps(TimestampMixin, UserOwned, Base):
     record_date: Mapped[date] = mapped_column(Date, index=True)
     period: Mapped[str] = mapped_column(String(8), default="full", index=True)  # 时间段(full 代表全天/0点)
     steps: Mapped[int] = mapped_column(Integer)  # 步数
-    stride_cm: Mapped[float | None] = mapped_column(Float)  # 录入时的每步步幅 cm
-    distance_km: Mapped[float | None] = mapped_column(Float)  # 由步幅自动计算
-    calories: Mapped[float | None] = mapped_column(Float)
+    stride_cm: Mapped[float | None] = mapped_column(Double)  # 录入时的每步步幅 cm
+    distance_km: Mapped[float | None] = mapped_column(Double)  # 由步幅自动计算
+    calories: Mapped[float | None] = mapped_column(Double)
 
 
 class HealthStepSetting(TimestampMixin, UserOwned, Base):
@@ -167,7 +167,7 @@ class HealthStepSetting(TimestampMixin, UserOwned, Base):
     __tablename__ = "health_step_setting"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    stride_cm: Mapped[float] = mapped_column(Float, default=70.0)  # 每步步幅 cm
+    stride_cm: Mapped[float] = mapped_column(Double, default=70.0)  # 每步步幅 cm
 
 
 class HealthCheckupTemplate(TimestampMixin, UserOwned, Base):
@@ -179,8 +179,8 @@ class HealthCheckupTemplate(TimestampMixin, UserOwned, Base):
     item_name: Mapped[str] = mapped_column(String(64), index=True)  # 指标名
     category: Mapped[str | None] = mapped_column(String(32))  # 类别
     unit: Mapped[str | None] = mapped_column(String(32))  # 单位
-    ref_low: Mapped[float | None] = mapped_column(Float)  # 参考下限
-    ref_high: Mapped[float | None] = mapped_column(Float)  # 参考上限
+    ref_low: Mapped[float | None] = mapped_column(Double)  # 参考下限
+    ref_high: Mapped[float | None] = mapped_column(Double)  # 参考上限
 
 
 class HealthCheckup(TimestampMixin, UserOwned, Base):
@@ -195,10 +195,10 @@ class HealthCheckup(TimestampMixin, UserOwned, Base):
     check_date: Mapped[date] = mapped_column(Date, index=True)
     template_id: Mapped[int | None] = mapped_column(Integer)  # 关联模板
     item_name: Mapped[str] = mapped_column(String(64), index=True)  # 指标名
-    value: Mapped[float | None] = mapped_column(Float)  # 数值
+    value: Mapped[float | None] = mapped_column(Double)  # 数值
     unit: Mapped[str | None] = mapped_column(String(32))  # 单位
-    ref_low: Mapped[float | None] = mapped_column(Float)  # 参考下限
-    ref_high: Mapped[float | None] = mapped_column(Float)  # 参考上限
+    ref_low: Mapped[float | None] = mapped_column(Double)  # 参考下限
+    ref_high: Mapped[float | None] = mapped_column(Double)  # 参考上限
     reference_range: Mapped[str | None] = mapped_column(String(128))  # 参考范围(展示文本)
     result: Mapped[str | None] = mapped_column(String(16))  # normal/high/low
     note: Mapped[str | None] = mapped_column(Text)
@@ -223,8 +223,8 @@ class HealthCheckupPanelItem(TimestampMixin, UserOwned, Base):
     panel_id: Mapped[int] = mapped_column(Integer, index=True)  # 所属组合
     item_name: Mapped[str] = mapped_column(String(64))  # 指标名
     unit: Mapped[str | None] = mapped_column(String(32))  # 单位
-    ref_low: Mapped[float | None] = mapped_column(Float)  # 参考下限
-    ref_high: Mapped[float | None] = mapped_column(Float)  # 参考上限
+    ref_low: Mapped[float | None] = mapped_column(Double)  # 参考下限
+    ref_high: Mapped[float | None] = mapped_column(Double)  # 参考上限
     reference_range: Mapped[str | None] = mapped_column(String(128))  # 参考范围(展示文本)
 
 
@@ -271,10 +271,10 @@ class HealthMedPurchase(TimestampMixin, UserOwned, Base):
     medicine_name: Mapped[str] = mapped_column(String(64), index=True)
     channel: Mapped[str | None] = mapped_column(String(64))  # 购买渠道
     unit: Mapped[str | None] = mapped_column(String(32))  # 单位(盒/瓶)
-    quantity: Mapped[float] = mapped_column(Float)  # 数量(盒/瓶)
-    pills_per_unit: Mapped[float | None] = mapped_column(Float)  # 每盒/瓶粒数
-    unit_price: Mapped[float] = mapped_column(Float)  # 单价
-    total_price: Mapped[float | None] = mapped_column(Float)  # 总价
+    quantity: Mapped[float] = mapped_column(Double)  # 数量(盒/瓶)
+    pills_per_unit: Mapped[float | None] = mapped_column(Double)  # 每盒/瓶粒数
+    unit_price: Mapped[float] = mapped_column(Double)  # 单价
+    total_price: Mapped[float | None] = mapped_column(Double)  # 总价
     note: Mapped[str | None] = mapped_column(Text)
 
 
@@ -288,6 +288,6 @@ class HealthMedStock(TimestampMixin, UserOwned, Base):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     medicine_name: Mapped[str] = mapped_column(String(64), index=True)
-    stock_qty: Mapped[float] = mapped_column(Float)  # 当前库存
-    threshold: Mapped[float | None] = mapped_column(Float)  # 低库存阈值
+    stock_qty: Mapped[float] = mapped_column(Double)  # 当前库存
+    threshold: Mapped[float | None] = mapped_column(Double)  # 低库存阈值
     unit: Mapped[str | None] = mapped_column(String(32))  # 单位

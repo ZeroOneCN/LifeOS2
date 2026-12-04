@@ -4,7 +4,7 @@ from sqlalchemy import (
     Boolean,
     Date,
     DateTime,
-    Float,
+    Double,
     Index,
     Integer,
     String,
@@ -42,7 +42,7 @@ class LifestyleItem(TimestampMixin, UserOwned, Base):
         String(16), default="in_use"
     )  # in_use/lost/loaned/recycled
     purchase_date: Mapped[date | None] = mapped_column(Date)  # 购买日期
-    price: Mapped[float | None] = mapped_column(Float)  # 价格
+    price: Mapped[float | None] = mapped_column(Double)  # 价格
     expire_date: Mapped[date | None] = mapped_column(Date)  # 过期时间（保质期截止）
     end_date: Mapped[date | None] = mapped_column(Date)  # 使用结束/淘汰日期（用于计已用时长）
     source: Mapped[str] = mapped_column(
@@ -61,8 +61,8 @@ class LifestylePhoneCard(TimestampMixin, UserOwned, Base):
     phone_number: Mapped[str] = mapped_column(String(32), index=True)  # 号码
     operator: Mapped[str] = mapped_column(String(32), index=True)  # 运营商
     region: Mapped[str | None] = mapped_column(String(32))  # 归属地
-    balance: Mapped[float | None] = mapped_column(Float, default=0)  # 余额
-    monthly_fee: Mapped[float | None] = mapped_column(Float, default=0)  # 月租
+    balance: Mapped[float | None] = mapped_column(Double, default=0)  # 余额
+    monthly_fee: Mapped[float | None] = mapped_column(Double, default=0)  # 月租
     bill_day: Mapped[int | None] = mapped_column(Integer)  # 账单日
     data_plan: Mapped[str | None] = mapped_column(String(64))  # 流量套餐
     call_plan: Mapped[str | None] = mapped_column(String(64))  # 通话
@@ -78,7 +78,7 @@ class LifestylePhoneCard(TimestampMixin, UserOwned, Base):
         Boolean, default=True
     )  # 是否参与每日自动扣费（关闭后仅手动补扣）
     opening_balance: Mapped[float] = mapped_column(
-        Float, default=0
+        Double, default=0
     )  # 流水求和基准：余额 = opening_balance + Σ流水
     bill_paid_this_month: Mapped[bool] = mapped_column(Boolean, default=False)  # 本月是否已扣账
     status: Mapped[str] = mapped_column(
@@ -103,8 +103,8 @@ class LifestyleBankCard(TimestampMixin, UserOwned, Base):
         String(16), default="physical"
     )  # physical/virtual 实体卡/虚拟卡
     card_number: Mapped[str | None] = mapped_column(String(64))  # 卡号（可填部分）
-    balance: Mapped[float | None] = mapped_column(Float, default=0)  # 余额
-    credit_limit: Mapped[float | None] = mapped_column(Float, default=0)  # 信用额度
+    balance: Mapped[float | None] = mapped_column(Double, default=0)  # 余额
+    credit_limit: Mapped[float | None] = mapped_column(Double, default=0)  # 信用额度
     billing_day: Mapped[int | None] = mapped_column(Integer)  # 账单日
     due_day: Mapped[int | None] = mapped_column(Integer)  # 还款日
     expire_date: Mapped[date | None] = mapped_column(Date)  # 有效期
@@ -140,7 +140,7 @@ class LifestyleCardBill(TimestampMixin, UserOwned, Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     phone_card_id: Mapped[int] = mapped_column(Integer, index=True)  # 关联手机卡
     bill_month: Mapped[date] = mapped_column(Date, index=True)  # 账单月份
-    amount: Mapped[float] = mapped_column(Float)  # 扣账金额
+    amount: Mapped[float] = mapped_column(Double)  # 扣账金额
     deducted_date: Mapped[date | None] = mapped_column(Date)  # 扣账日期
     paid: Mapped[bool] = mapped_column(Boolean, default=True)  # 是否已扣账成功
     note: Mapped[str | None] = mapped_column(Text)
@@ -153,7 +153,7 @@ class LifestylePhoneRecharge(TimestampMixin, UserOwned, Base):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     phone_card_id: Mapped[int] = mapped_column(Integer, index=True)  # 关联手机卡
-    amount: Mapped[float] = mapped_column(Float)  # 充值金额
+    amount: Mapped[float] = mapped_column(Double)  # 充值金额
     recharge_date: Mapped[date] = mapped_column(Date)  # 充值日期
     note: Mapped[str | None] = mapped_column(Text)
 
@@ -173,7 +173,7 @@ class LifestylePhoneLedger(TimestampMixin, UserOwned, Base):
     entry_type: Mapped[str] = mapped_column(
         String(16), index=True
     )  # recharge/charge/adjust 充值/扣费/校准
-    amount: Mapped[float] = mapped_column(Float)  # 有符号金额（元）
+    amount: Mapped[float] = mapped_column(Double)  # 有符号金额（元）
     period_month: Mapped[date | None] = mapped_column(Date, index=True)  # 所属账期（每月 1 日）
     source: Mapped[str] = mapped_column(
         String(16), default="manual"

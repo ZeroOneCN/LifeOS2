@@ -5,7 +5,6 @@ from sqlalchemy import (
     Date,
     DateTime,
     Double,
-    Float,
     Index,
     Integer,
     String,
@@ -75,8 +74,8 @@ class FinanceShoppingRecord(TimestampMixin, UserOwned, Base):
     platform_id: Mapped[int | None] = mapped_column(Integer, index=True)  # 平台 id
     product_name: Mapped[str] = mapped_column(String(128))  # 商品名称
     spec: Mapped[str | None] = mapped_column(String(128))  # 规格
-    total_price: Mapped[float] = mapped_column(Float)  # 总价
-    unit_price: Mapped[float | None] = mapped_column(Float)  # 单价
+    total_price: Mapped[float] = mapped_column(Double)  # 总价
+    unit_price: Mapped[float | None] = mapped_column(Double)  # 单价
     order_no: Mapped[str | None] = mapped_column(String(64), index=True)  # 订单号
     ledger_id: Mapped[int | None] = mapped_column(Integer, index=True)  # 账本 id
     category_id: Mapped[int | None] = mapped_column(Integer, index=True)  # 分类 id
@@ -116,9 +115,9 @@ class FinanceTravelDetail(TimestampMixin, UserOwned, Base):
     end_time: Mapped[Time | None] = mapped_column(Time)  # 结束时间
     category: Mapped[str] = mapped_column(String(32), index=True)  # 分类：交通/住宿/餐饮/门票等
     item: Mapped[str] = mapped_column(String(128))  # 项目
-    original_price: Mapped[float] = mapped_column(Float)  # 原价
-    discount: Mapped[float] = mapped_column(Float, default=0)  # 优惠
-    actual_price: Mapped[float] = mapped_column(Float)  # 实付 = 原价 - 优惠
+    original_price: Mapped[float] = mapped_column(Double)  # 原价
+    discount: Mapped[float] = mapped_column(Double, default=0)  # 优惠
+    actual_price: Mapped[float] = mapped_column(Double)  # 实付 = 原价 - 优惠
     transport_info: Mapped[str | None] = mapped_column(String(128))  # 交通信息（航班/车次等）
     payment_method: Mapped[str | None] = mapped_column(String(32))  # 支付方式
     note: Mapped[str | None] = mapped_column(Text)
@@ -137,15 +136,15 @@ class FinanceHousing(TimestampMixin, UserOwned, Base):
     move_in_date: Mapped[date] = mapped_column(Date)  # 入住时间
     move_out_date: Mapped[date | None] = mapped_column(Date)  # 退租时间
     rent_term: Mapped[str] = mapped_column(String(16), default="monthly")  # monthly/quarterly 按月/按季付
-    actual_monthly_rent: Mapped[float] = mapped_column(Float)  # 实际月租
-    deposit: Mapped[float | None] = mapped_column(Float, default=0)  # 押金
+    actual_monthly_rent: Mapped[float] = mapped_column(Double)  # 实际月租
+    deposit: Mapped[float | None] = mapped_column(Double, default=0)  # 押金
     # 押金可退：已退/已扣押金金额与退还渠道；未退押金 = deposit - deposit_refunded
-    deposit_refunded: Mapped[float | None] = mapped_column(Float, default=0)
+    deposit_refunded: Mapped[float | None] = mapped_column(Double, default=0)
     deposit_refund_channel: Mapped[str | None] = mapped_column(String(32))
-    agent_fee: Mapped[float | None] = mapped_column(Float, default=0)  # 中介费
-    clean_fee: Mapped[float | None] = mapped_column(Float, default=0)  # 保洁费
-    service_fee: Mapped[float | None] = mapped_column(Float, default=0)  # 服务费
-    laundry_fee: Mapped[float | None] = mapped_column(Float, default=0)  # 洗衣费
+    agent_fee: Mapped[float | None] = mapped_column(Double, default=0)  # 中介费
+    clean_fee: Mapped[float | None] = mapped_column(Double, default=0)  # 保洁费
+    service_fee: Mapped[float | None] = mapped_column(Double, default=0)  # 服务费
+    laundry_fee: Mapped[float | None] = mapped_column(Double, default=0)  # 洗衣费
     note: Mapped[str | None] = mapped_column(Text)
 
 
@@ -171,7 +170,7 @@ class FinanceRentTerm(TimestampMixin, UserOwned, Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     housing_id: Mapped[int] = mapped_column(Integer, index=True)  # 关联住房
     term_no: Mapped[int] = mapped_column(Integer, index=True)  # 期次序号
-    amount: Mapped[float] = mapped_column(Float)  # 本期应付款
+    amount: Mapped[float] = mapped_column(Double)  # 本期应付款
     due_date: Mapped[date] = mapped_column(Date)  # 本期到期日
     paid: Mapped[bool] = mapped_column(Boolean, default=False)  # 是否已交
 
@@ -195,7 +194,7 @@ class FinanceUtility(TimestampMixin, UserOwned, Base):
     housing_id: Mapped[int | None] = mapped_column(Integer, index=True)  # 关联住房
     bill_month: Mapped[date] = mapped_column(Date, index=True)  # 账单月份
     fee_type: Mapped[str] = mapped_column(String(16), index=True)  # 水/电/气/网
-    amount: Mapped[float] = mapped_column(Float)  # 金额
+    amount: Mapped[float] = mapped_column(Double)  # 金额
     due_date: Mapped[date | None] = mapped_column(Date)  # 到期日
     paid: Mapped[bool] = mapped_column(Boolean, default=False)  # 是否已支付
     note: Mapped[str | None] = mapped_column(Text)
@@ -211,7 +210,7 @@ class FinanceSubscription(TimestampMixin, UserOwned, Base):
     plan_name: Mapped[str | None] = mapped_column(String(128))  # 方案名称
     category: Mapped[str] = mapped_column(String(32), index=True)  # 分类（会员/服务器/软件等）
     billing_cycle: Mapped[str] = mapped_column(String(16), default="month")  # month/quarter/year
-    amount: Mapped[float] = mapped_column(Float)  # 每期金额
+    amount: Mapped[float] = mapped_column(Double)  # 每期金额
     start_date: Mapped[date] = mapped_column(Date)  # 开通时间
     end_date: Mapped[date | None] = mapped_column(Date)  # 到期时间
     auto_renew: Mapped[bool] = mapped_column(Boolean, default=False)  # 自动续费
@@ -228,13 +227,13 @@ class FinanceLoanPlatform(TimestampMixin, UserOwned, Base):
     name: Mapped[str] = mapped_column(String(64))  # 平台名称
     bill_day: Mapped[int | None] = mapped_column(Integer)  # 账单日
     due_day: Mapped[int | None] = mapped_column(Integer)  # 还款日
-    credit_limit: Mapped[float | None] = mapped_column(Float)  # 额度
+    credit_limit: Mapped[float | None] = mapped_column(Double)  # 额度
     # 容时服务：到期后可顺延的天数；是否自动生效（免申请，如邮储）；最终截止时刻（0 = 当天结束）
     grace_days: Mapped[int] = mapped_column(Integer, default=3)  # 容时天数
     grace_auto: Mapped[bool] = mapped_column(Boolean, default=False)  # 是否自动生效
     grace_hour: Mapped[int] = mapped_column(Integer, default=0)  # 截止时刻（0-23，0 = 当天结束）
     # 违约金：超过最终还款日后按「每日费率」计收（单位 %/天，如 0.05 表示每日 0.05%），仅作预警展示
-    penalty_rate: Mapped[float] = mapped_column(Float, default=0.0)
+    penalty_rate: Mapped[float] = mapped_column(Double, default=0.0)
     note: Mapped[str | None] = mapped_column(Text)
 
 
@@ -247,9 +246,9 @@ class FinanceLoanBill(TimestampMixin, UserOwned, Base):
     platform_id: Mapped[int | None] = mapped_column(Integer, index=True)  # 借款平台
     bill_month: Mapped[date] = mapped_column(Date, index=True)  # 账单月份
     due_date: Mapped[date | None] = mapped_column(Date)  # 到期日
-    amount: Mapped[float] = mapped_column(Float)  # 应交欠款（含利息）
-    interest: Mapped[float | None] = mapped_column(Float, default=0)  # 其中利息部分，便于展示
-    paid_amount: Mapped[float] = mapped_column(Float, default=0)  # 已还（实付+优惠）
+    amount: Mapped[float] = mapped_column(Double)  # 应交欠款（含利息）
+    interest: Mapped[float | None] = mapped_column(Double, default=0)  # 其中利息部分，便于展示
+    paid_amount: Mapped[float] = mapped_column(Double, default=0)  # 已还（实付+优惠）
     status: Mapped[str] = mapped_column(String(16), default="pending")  # pending/partial/cleared
     # 是否已申请容时服务（多为 3 天，需按账单周期单独申请，故记在账单上）
     grace_applied: Mapped[bool] = mapped_column(Boolean, default=False)
@@ -284,8 +283,8 @@ class FinancePlan(TimestampMixin, UserOwned, Base):
     plan_date: Mapped[date] = mapped_column(Date, index=True)
     plan_type: Mapped[str] = mapped_column(String(32), index=True)  # 储蓄/预算/投资/目标
     title: Mapped[str] = mapped_column(String(128))  # 目标名称
-    target_amount: Mapped[float | None] = mapped_column(Float)  # 目标金额
-    saved_amount: Mapped[float | None] = mapped_column(Float)  # 已存金额
+    target_amount: Mapped[float | None] = mapped_column(Double)  # 目标金额
+    saved_amount: Mapped[float | None] = mapped_column(Double)  # 已存金额
     status: Mapped[str] = mapped_column(String(16), default="active")  # active/done/abandoned
     note: Mapped[str | None] = mapped_column(Text)
 
@@ -334,7 +333,7 @@ class FinanceInvestment(TimestampMixin, UserOwned, Base):
     platform: Mapped[str] = mapped_column(String(64))  # 平台名称
     account: Mapped[str | None] = mapped_column(String(64))  # 平台账号
     category: Mapped[str] = mapped_column(String(128), index=True)  # 多类别逗号分隔：美股/港股/外汇/加密货币-合约等
-    pnl: Mapped[float] = mapped_column(Float)  # 盈亏总额
+    pnl: Mapped[float] = mapped_column(Double)  # 盈亏总额
     note: Mapped[str | None] = mapped_column(Text)
 
 
@@ -357,7 +356,7 @@ class FinanceCurrency(TimestampMixin, UserOwned, Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     currency: Mapped[str] = mapped_column(String(8), index=True)  # USD/HKD/CNY
     name: Mapped[str | None] = mapped_column(String(32))  # 币种名称
-    rate_to_cny: Mapped[float] = mapped_column(Float)  # 1 单位该币种 = 多少人民币
+    rate_to_cny: Mapped[float] = mapped_column(Double)  # 1 单位该币种 = 多少人民币
     symbol: Mapped[str | None] = mapped_column(String(8))  # 符号，如 $ / HK$ / ¥
 
 
