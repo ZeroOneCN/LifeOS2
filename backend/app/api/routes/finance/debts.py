@@ -1,4 +1,5 @@
 from datetime import date
+from decimal import ROUND_DOWN, Decimal
 
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import func, select
@@ -17,6 +18,18 @@ from app.schemas.finance import (
 router = APIRouter()
 
 
+def _t2(value: float | None) -> float:
+    """金额截断到 2 位小数（向零截断，不四舍五入）。
+
+    先用 round(v, 6) 消除二进制浮点噪声（如 28834.159999999996），
+    再按字符串精确截断到分，避免业务上多算 0.01。
+    """
+    if value is None:
+        return 0.0
+    normalized = Decimal(str(round(float(value), 6)))
+    return float(normalized.quantize(Decimal("0.01"), rounding=ROUND_DOWN))
+
+
 def _debt_stats(db: Session, days: int, user_id: int) -> dict:
     """债务统计：方向/状态汇总与逾期情况。"""
     rows = db.scalars(
@@ -24,12 +37,15 @@ def _debt_stats(db: Session, days: int, user_id: int) -> dict:
     ).all()
 
     total = len(rows)
-    borrow_total = sum(r.amount for r in rows if r.direction == "borrow")
-    lend_total = sum(r.amount for r in rows if r.direction == "lend")
-    outstanding = sum(
-        (r.remaining if r.remaining is not None else r.amount)
-        for r in rows
-        if r.status == "active"
+    # 统计金额统一截断到 2 位小数，避免浮点累加后出现 3 位以上或被四舍五入
+    borrow_total = _t2(sum((r.amount or 0) for r in rows if r.direction == "borrow"))
+    lend_total = _t2(sum((r.amount or 0) for r in rows if r.direction == "lend"))
+    outstanding = _t2(
+        sum(
+            (r.remaining if r.remaining is not None else r.amount)
+            for r in rows
+            if r.status == "active"
+        )
     )
     active = len([r for r in rows if r.status == "active"])
     settled = len([r for r in rows if r.status == "settled"])
@@ -60,7 +76,7 @@ def _debt_stats(db: Session, days: int, user_id: int) -> dict:
                 "name": r.name,
                 "counterparty": r.counterparty,
                 "direction": r.direction,
-                "remaining": r.remaining if r.remaining is not None else r.amount,
+                "remaining": _t2(r.remaining if r.remaining is not None else r.amount),
                 "due_date": r.due_date,
             }
             for r in sorted(overdue, key=lambda x: x.due_date or date.today())
@@ -88,7 +104,7 @@ def loan_sync(
                 FinanceLoanBill.user_id == user.id,
             )
         ).all()
-        remaining = round(sum(b.amount - b.paid_amount for b in bills), 2)
+        remaining = _t2(sum(b.amount - b.paid_amount for b in bills))
         total_remaining += remaining
         detail.append(
             {
@@ -102,7 +118,7 @@ def loan_sync(
         )
     detail.sort(key=lambda x: -x["remaining"])
     return {
-        "total_remaining": round(total_remaining, 2),
+        "total_remaining": _t2(total_remaining),
         "platform_count": len(detail),
         "platforms": detail,
     }
@@ -132,9 +148,10 @@ def repay_debt(
         raise HTTPException(status_code=404, detail="债务记录不存在")
     if debt.status == "settled":
         raise HTTPException(status_code=400, detail="该债务已结清，无需还款")
-    amount = round(payload.amount, 2)  # 本次还款总额
-    interest = round(payload.interest or 0, 2)  # 其中利息
-    discount = round(payload.discount or 0, 2)  # 其中优惠
+    # 金额一律截断到 2 位（不四舍五入），避免多算 0.01
+    amount = _t2(payload.amount)  # 本次还款总额
+    interest = _t2(payload.interest or 0)  # 其中利息
+    discount = _t2(payload.discount or 0)  # 其中优惠
     if interest < 0:
         raise HTTPException(status_code=400, detail="利息金额不能为负")
     if interest > amount + 1e-6:
@@ -143,19 +160,19 @@ def repay_debt(
         raise HTTPException(status_code=400, detail="优惠金额不能为负")
     if discount > amount + 1e-6:
         raise HTTPException(status_code=400, detail="优惠金额不能大于还款金额")
-    principal = round(amount - interest, 2)  # 冲减本金的部分
-    current = debt.remaining if debt.remaining is not None else debt.amount
+    principal = _t2(amount - interest)  # 冲减本金的部分
+    current = _t2(debt.remaining if debt.remaining is not None else debt.amount)
     if principal > current + 1e-6:
         raise HTTPException(
             status_code=400,
             detail=f"本次可冲减本金 {principal:.2f} 不能超过剩余本金 {current:.2f}",
         )
-    debt.remaining = round(current - principal, 2)
+    debt.remaining = _t2(current - principal)
     if debt.remaining <= 1e-6:
         debt.remaining = 0
         debt.status = "settled"
     # 利息单独累计（不冲本金），供列表「利息」列展示
-    debt.interest_total = round((debt.interest_total or 0) + interest, 2)
+    debt.interest_total = _t2((debt.interest_total or 0) + interest)
     db.add(
         FinanceDebtPayment(
             user_id=user.id,
@@ -179,7 +196,7 @@ def repay_debt(
         "interest": interest,
         "principal": principal,
         "discount": discount,
-        "actual": round(amount - discount, 2),
+        "actual": _t2(amount - discount),
     }
 
 
@@ -203,10 +220,10 @@ def list_debt_payments(
             "id": r.id,
             "debt_id": r.debt_id,
             "repay_date": r.repay_date,
-            "amount": r.amount,  # 本次还款总额
-            "interest": r.interest or 0,  # 其中利息（不冲本金）
-            "discount": r.discount or 0,  # 其中优惠金额
-            "actual": round((r.amount or 0) - (r.discount or 0), 2),  # 实付（派生）
+            "amount": _t2(r.amount),  # 本次还款总额
+            "interest": _t2(r.interest or 0),  # 其中利息（不冲本金）
+            "discount": _t2(r.discount or 0),  # 其中优惠金额
+            "actual": _t2((r.amount or 0) - (r.discount or 0)),  # 实付（派生）
             "note": r.note,
         }
         for r in rows
@@ -233,13 +250,13 @@ def update_debt_payment(
     if not payment or payment.debt_id != item_id or payment.user_id != user.id:
         raise HTTPException(status_code=404, detail="还款明细不存在")
 
-    # 先回滚旧的「本金冲减额」，再按新金额重新计算
-    old_amount = payment.amount or 0
-    old_interest = payment.interest or 0
-    old_principal = round(old_amount - old_interest, 2)
-    amount = round(payload.amount, 2)
-    interest = round(payload.interest or 0, 2)
-    discount = round(payload.discount or 0, 2)
+    # 先回滚旧的「本金冲减额」，再按新金额重新计算（金额一律截断到 2 位，不四舍五入）
+    old_amount = _t2(payment.amount or 0)
+    old_interest = _t2(payment.interest or 0)
+    old_principal = _t2(old_amount - old_interest)
+    amount = _t2(payload.amount)
+    interest = _t2(payload.interest or 0)
+    discount = _t2(payload.discount or 0)
     if interest < 0:
         raise HTTPException(status_code=400, detail="利息金额不能为负")
     if interest > amount + 1e-6:
@@ -248,8 +265,10 @@ def update_debt_payment(
         raise HTTPException(status_code=400, detail="优惠金额不能为负")
     if discount > amount + 1e-6:
         raise HTTPException(status_code=400, detail="优惠金额不能大于还款金额")
-    principal = round(amount - interest, 2)
-    current = (debt.remaining if debt.remaining is not None else debt.amount) + old_principal
+    principal = _t2(amount - interest)
+    current = _t2(
+        (debt.remaining if debt.remaining is not None else debt.amount) + old_principal
+    )
     if principal > current + 1e-6:
         raise HTTPException(
             status_code=400,
@@ -264,10 +283,10 @@ def update_debt_payment(
     payment.note = payload.note
 
     # 更新债务剩余（仅本金部分）
-    debt.remaining = round(current - principal, 2)
+    debt.remaining = _t2(current - principal)
     # 同步已付利息：扣回旧利息、累加新利息
-    debt.interest_total = round(
-        max(0.0, (debt.interest_total or 0) - old_interest + interest), 2
+    debt.interest_total = _t2(
+        max(0.0, (debt.interest_total or 0) - old_interest + interest)
     )
     if debt.remaining <= 1e-6:
         debt.remaining = 0
@@ -284,7 +303,7 @@ def update_debt_payment(
         "interest": interest,
         "principal": principal,
         "discount": discount,
-        "actual": round(amount - discount, 2),
+        "actual": _t2(amount - discount),
     }
 
 
@@ -303,14 +322,14 @@ def delete_debt_payment(
     if not payment or payment.debt_id != item_id or payment.user_id != user.id:
         raise HTTPException(status_code=404, detail="还款明细不存在")
     # 只回滚本金部分（利息不冲减本金），同时扣回已付利息
-    principal = (payment.amount or 0) - (payment.interest or 0)
-    rest = (
+    principal = _t2((payment.amount or 0) - (payment.interest or 0))
+    rest = _t2(
         (debt.remaining if debt.remaining is not None else debt.amount) + principal
     )
     # 回滚不得超过本金总额
-    debt.remaining = round(min(rest, debt.amount), 2)
-    debt.interest_total = round(
-        max(0.0, (debt.interest_total or 0) - (payment.interest or 0)), 2
+    debt.remaining = _t2(min(rest, debt.amount))
+    debt.interest_total = _t2(
+        max(0.0, (debt.interest_total or 0) - (payment.interest or 0))
     )
     if debt.remaining > 1e-6 and debt.status == "settled":
         debt.status = "active"
@@ -341,7 +360,7 @@ def _recalc_debt_after_amount_change(db: Session, debt: FinanceDebt) -> None:
             FinanceDebtPayment.user_id == debt.user_id,
         )
     ) or 0
-    remaining = round(float(debt.amount or 0) - float(paid), 2)
+    remaining = _t2(float(debt.amount or 0) - float(paid))
     if remaining <= 1e-6:
         debt.remaining = 0
         debt.status = "settled"

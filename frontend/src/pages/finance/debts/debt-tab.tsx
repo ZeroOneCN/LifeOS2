@@ -65,6 +65,7 @@ import {
   type DebtStats,
   type Fmt,
   type LoanSync,
+  trunc2,
 } from './shared'
 import { StatCard } from './stat-card'
 
@@ -117,10 +118,11 @@ export function DebtTab({ fmtMoney }: { fmtMoney: Fmt }) {
   const save = async () => {
     const payload = {
       debt_date: form.debt_date, name: form.name, direction: form.direction,
-      counterparty: form.counterparty || null, amount: Number(form.amount),
-      remaining: form.remaining ? Number(form.remaining) : null,
+      // 金额一律截断到 2 位（不四舍五入），保证落库精确到分
+      counterparty: form.counterparty || null, amount: trunc2(Number(form.amount)),
+      remaining: form.remaining ? trunc2(Number(form.remaining)) : null,
       interest_rate: form.interest_rate ? Number(form.interest_rate) : null,
-      interest_total: form.interest_total ? Number(form.interest_total) : 0,
+      interest_total: form.interest_total ? trunc2(Number(form.interest_total)) : 0,
       channel: form.channel || null,
       due_date: form.due_date || null, status: form.status, note: form.note || null,
     }
@@ -170,10 +172,11 @@ export function DebtTab({ fmtMoney }: { fmtMoney: Fmt }) {
     Math.max(0, Number(amount) || Number(interest) || 0)
   const submitRepay = async () => {
     if (!repayTarget) return
-    const interest = Number(repayForm.interest) || 0  // 其中利息
+    // 金额一律截断到 2 位（不四舍五入）
+    const interest = trunc2(Number(repayForm.interest) || 0)  // 其中利息
     // 只填了利息、还款金额留空时，视为「只还利息」：还款总额自动取利息金额
-    const amount = Number(repayForm.amount) || interest  // 本次还款总额
-    const discount = Number(repayForm.discount) || 0
+    const amount = trunc2(Number(repayForm.amount) || interest)  // 本次还款总额
+    const discount = trunc2(Number(repayForm.discount) || 0)
     if (amount <= 0) {
       toast.error('请填写还款金额或利息金额', { description: '只还利息可填写利息后点「仅还利息」' })
       return
@@ -190,7 +193,7 @@ export function DebtTab({ fmtMoney }: { fmtMoney: Fmt }) {
       toast.error('优惠金额不能大于还款金额')
       return
     }
-    const principal = Math.round((amount - interest) * 100) / 100
+    const principal = trunc2(amount - interest)
     const remain = remaining(repayTarget)
     if (principal > remain + 1e-6) {
       toast.error('冲减本金超过剩余', { description: `剩余本金 ${fmtMoney(remain)}` })
@@ -254,9 +257,10 @@ export function DebtTab({ fmtMoney }: { fmtMoney: Fmt }) {
   const submitEditPayment = async () => {
     if (!editPaymentTarget) return
     const { debt, payment } = editPaymentTarget
-    const amount = Number(editPaymentForm.amount) || 0  // 本次还款总额
-    const interest = Number(editPaymentForm.interest) || 0
-    const discount = Number(editPaymentForm.discount) || 0
+    // 金额一律截断到 2 位（不四舍五入）
+    const amount = trunc2(Number(editPaymentForm.amount) || 0)  // 本次还款总额
+    const interest = trunc2(Number(editPaymentForm.interest) || 0)
+    const discount = trunc2(Number(editPaymentForm.discount) || 0)
     if (!editPaymentForm.repay_date || !editPaymentForm.amount) {
       toast.error('请填写日期和金额')
       return

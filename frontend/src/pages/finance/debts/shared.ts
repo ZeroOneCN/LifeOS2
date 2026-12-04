@@ -3,6 +3,22 @@
 export type Currency = { id: number; currency: string; name?: string; rate_to_cny: number; symbol?: string }
 export type Fmt = (cny: number) => string
 
+/**
+ * 金额截断到 2 位小数（向零截断，不做四舍五入）。
+ * 先 `toFixed(6)` 消除二进制浮点噪声（如 28834.159999999996 → 28834.160000），
+ * 再按字符串截取前两位小数，保证不会多算 0.01。
+ * @param n 原始金额
+ * @returns 截断后的金额，如 100.005 → 100、2.675 → 2.67
+ */
+export function trunc2(n: number): number {
+  if (!Number.isFinite(n)) return 0
+  const s = n.toFixed(6)
+  const neg = s.startsWith('-')
+  const [int, dec = ''] = (neg ? s.slice(1) : s).split('.')
+  const v = Number(`${int}.${dec.padEnd(2, '0').slice(0, 2)}`)
+  return neg ? -v : v
+}
+
 export const directionMeta: Record<string, { label: string; className: string }> = {
   lend: { label: '借出', className: 'bg-info-muted text-info-muted-foreground' },
   borrow: { label: '借入', className: 'bg-warning-muted text-warning-muted-foreground' },
