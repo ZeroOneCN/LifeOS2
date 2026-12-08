@@ -15,6 +15,7 @@ import {
   History,
   Home,
   LayoutDashboard,
+  ListTree,
   Monitor,
   MoonStar,
   Package,
@@ -250,6 +251,17 @@ export const ROUTES: RouteEntry[] = [
     inNav: true,
     icon: Receipt,
     component: lazy(() => import('@/pages/finance/bills').then((m) => ({ default: m.BillsPage }))),
+  },
+  {
+    // 网贷账单跨月总览：从账单管理页进入，避免在 Tab 内逐月翻页
+    path: '/finance/bills/ledger',
+    title: '网贷账单总览',
+    section: 'finance',
+    inNav: false,
+    icon: ListTree,
+    component: lazy(() =>
+      import('@/pages/finance/bills/ledger').then((m) => ({ default: m.LoanLedgerPage })),
+    ),
   },
   {
     path: '/finance/planning',

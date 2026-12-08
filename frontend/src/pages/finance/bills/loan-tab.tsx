@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import {
   AlertTriangle,
   Banknote,
@@ -93,6 +94,7 @@ const billStatusMeta: Record<string, { label: string; className: string }> = {
 }
 
 export function LoanTab() {
+  const navigate = useNavigate()
   const realtimeTick = useRealtime(30_000)
   const [platforms, setPlatforms] = useState<LoanPlatform[]>([])
   const [platformStats, setPlatformStats] = useState<LoanPlatformStats | null>(null)
@@ -649,6 +651,10 @@ export function LoanTab() {
         <CardHeader className="flex flex-row items-center justify-between gap-2 space-y-0 pb-3">
           <CardTitle className="text-lg font-medium min-w-0 max-w-[55%] truncate">网贷账单</CardTitle>
           <CardHeaderActions>
+            {/* 跨月总览：一次性查看全部年份账单，避免分期后逐月翻页 */}
+            <Button size="sm" variant="outline" onClick={() => navigate('/finance/bills/ledger')}>
+              <ListTree /> 跨月总览
+            </Button>
             <Tip label="上一月"><Button variant="ghost" size="icon" onClick={() => setLoanMonth(shiftMonth(loanMonth, -1))}><ChevronLeft /></Button></Tip>
             <MonthPicker value={`${loanMonth}-01`} onChange={(v) => setLoanMonth(v.slice(0, 7))} className="h-8 w-[140px]" />
             <Tip label="下一月"><Button variant="ghost" size="icon" onClick={() => setLoanMonth(shiftMonth(loanMonth, 1))}><ChevronRight /></Button></Tip>
