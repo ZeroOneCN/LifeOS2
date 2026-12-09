@@ -537,9 +537,14 @@ def import_json_data(
         # 获取列信息（排除自增主键或让数据库自行处理）
         inspector = inspect(db.bind)
         columns = [c["name"] for c in inspector.get_columns(table_name)]
-        pk_cols = {c["name"] for c in inspector.get_pk_constraint(table_name).get(
-            "constrained_columns", []
-        )}
+        # get_pk_constraint() 返回 {"constrained_columns": [...], "name": ...}，
+        # 其中 constrained_columns 已经是「列名字符串列表」。
+        # 原写法 {c["name"] for c in ...} 会抛 TypeError（string indices must be integers），
+        # 导致整个导入 500。此处直接转成 set。
+        pk_cols = set(
+            inspector.get_pk_constraint(table_name).get("constrained_columns") or []
+        )
+        del pk_cols  # 当前插入逻辑（INSERT IGNORE 全列）用不到主键信息
 
         # 逐行插入（使用原生 INSERT IGNORE 避免主键冲突）
         inserted = 0
