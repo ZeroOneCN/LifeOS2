@@ -346,6 +346,13 @@ export function HousingTab() {
   }
   // 杂费（中介/保洁/洗衣；服务费已含在付款期次中）
   const houseFees = (h: Housing): number => (h.agent_fee || 0) + (h.clean_fee || 0) + (h.laundry_fee || 0)
+  // 已交期次合计。一次性（one_time）住房若尚未录入期次，按实际月租视为已一次付清，
+  // 否则这类住房的「总花费」会一直是占位符。
+  const houseTermsPaid = (h: Housing): number => {
+    const terms = termsByHouse[h.id] ?? []
+    if (terms.length === 0 && h.rent_term === 'one_time') return h.actual_monthly_rent || 0
+    return terms.filter((t) => t.paid).reduce((s, t) => s + t.amount, 0)
+  }
   // 当月已交期次（按到期日落在当月且 paid 算）
   const houseTermsPaidInMonth = (h: Housing, mPrefix: string): number =>
     (termsByHouse[h.id] ?? []).filter((t) => t.paid && t.due_date && t.due_date.startsWith(mPrefix)).reduce((s, t) => s + t.amount, 0)
@@ -479,7 +486,7 @@ export function HousingTab() {
             const totalDays = stats.houses.reduce((s, h) => s + houseDays(h), 0)
             // 整段总花费 = 全部已交期次 + 全部已缴水电 + 全部杂费
             const totalSpent = stats.houses.reduce((s, h) => {
-              const tPaid = (termsByHouse[h.id] ?? []).filter((t) => t.paid).reduce((a, t) => a + t.amount, 0)
+              const tPaid = houseTermsPaid(h)
               const uPaid = utilities.filter((u) => u.housing_id === h.id && u.paid).reduce((a, u) => a + u.amount, 0)
               return s + tPaid + uPaid + houseFees(h)
             }, 0)
@@ -509,7 +516,7 @@ export function HousingTab() {
                 const days = houseDays(h)
                 const termLabel = h.rent_term === 'quarterly' ? '按季付' : h.rent_term === 'one_time' ? '一次性' : '按月付'
                 // 整段已发生成本 = 全部已交期次 + 全部已缴水电 + 杂费
-                const allTermsPaid = (termsByHouse[h.id] ?? []).filter((t) => t.paid).reduce((s, t) => s + t.amount, 0)
+                const allTermsPaid = houseTermsPaid(h)
                 const allUtilsPaid = utilities.filter((u) => u.housing_id === h.id && u.paid).reduce((s, u) => s + u.amount, 0)
                 const totalSpent = allTermsPaid + allUtilsPaid + houseFees(h)
                 // 平均单日成本
@@ -767,7 +774,7 @@ export function HousingTab() {
             const utilTotal = myUtils.reduce((s, u) => s + u.amount, 0)
             const utilPaid = myUtils.filter((u) => u.paid).reduce((s, u) => s + u.amount, 0)
             // 整段历史已发生成本（仅供详情弹窗参考；卡片用当月口径）
-            const allTermsPaid = (termsByHouse[viewH.id] ?? []).filter((t) => t.paid).reduce((s, t) => s + t.amount, 0)
+            const allTermsPaid = houseTermsPaid(viewH)
             const allUtilsPaid = utilPaid
             const allFees = houseFees(viewH)
             const incurred = allTermsPaid + allUtilsPaid + allFees
