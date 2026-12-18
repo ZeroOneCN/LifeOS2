@@ -1,7 +1,7 @@
 from datetime import date, datetime, time
 from typing import Generic, TypeVar
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 T = TypeVar("T")
 
@@ -140,6 +140,20 @@ class RentTermRead(RentTermCreate, ORMRead):
     term_no: int
 
 
+# 移动端（Flutter）历史上用英文枚举写 fee_type（water/electricity/gas/property/broadband/other），
+# 网页端用中文（水费/电费/燃气费/物业/宽带/其他）。两套写法并存会让按类型分列的统计
+# 取不到值（列显示空白、合计却含金额），编辑弹窗也会露出原始英文值。
+# 后端统一归一成中文。
+_FEE_TYPE_ALIASES = {
+    "water": "水费",
+    "electricity": "电费",
+    "gas": "燃气费",
+    "property": "物业",
+    "broadband": "宽带",
+    "other": "其他",
+}
+
+
 class UtilityCreate(BaseModel):
     housing_id: int | None = None
     bill_month: date
@@ -148,6 +162,13 @@ class UtilityCreate(BaseModel):
     due_date: date | None = None
     paid: bool = False
     note: str | None = None
+
+    @field_validator("fee_type")
+    @classmethod
+    def _normalize_fee_type(cls, v: str) -> str:
+        """把英文枚举（移动端写法）归一成中文，中文值原样保留。"""
+        s = (v or "").strip()
+        return _FEE_TYPE_ALIASES.get(s.lower(), s)
 
 
 class UtilityRead(UtilityCreate, ORMRead):
