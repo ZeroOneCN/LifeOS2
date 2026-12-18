@@ -346,11 +346,20 @@ export function HousingTab() {
   }
   // 杂费（中介/保洁/洗衣；服务费已含在付款期次中）
   const houseFees = (h: Housing): number => (h.agent_fee || 0) + (h.clean_fee || 0) + (h.laundry_fee || 0)
-  // 已交期次合计。一次性（one_time）住房若尚未录入期次，按实际月租视为已一次付清，
+  // 一次性（one_time）住房：价格字段填的是「每晚单价」，总价 = 住宿晚数 × 单价。
+  // 晚数 = (退租日 - 入住日) 的天数，未填退租日按 1 晚。
+  const houseNights = (h: Housing): number => {
+    if (!h.move_in_date) return 1
+    const a = new Date(h.move_in_date).getTime()
+    const b = h.move_out_date ? new Date(h.move_out_date).getTime() : a
+    const n = Math.round((b - a) / 86400000)
+    return n > 0 ? n : 1
+  }
+  // 已交期次合计。一次性住房若尚未录入期次，按「晚数 × 单价」视为已一次付清，
   // 否则这类住房的「总花费」会一直是占位符。
   const houseTermsPaid = (h: Housing): number => {
     const terms = termsByHouse[h.id] ?? []
-    if (terms.length === 0 && h.rent_term === 'one_time') return h.actual_monthly_rent || 0
+    if (terms.length === 0 && h.rent_term === 'one_time') return houseNights(h) * (h.actual_monthly_rent || 0)
     return terms.filter((t) => t.paid).reduce((s, t) => s + t.amount, 0)
   }
   // 当月已交期次（按到期日落在当月且 paid 算）
@@ -660,7 +669,7 @@ export function HousingTab() {
                     <SelectContent><SelectItem value="monthly">按月付</SelectItem><SelectItem value="quarterly">按季付</SelectItem><SelectItem value="one_time">一次性</SelectItem></SelectContent>
                   </Select>
                 </div>
-                <div className="space-y-2"><Label>实际月租 <span className="text-destructive">*</span></Label><Input type="number" min={0} step="0.01" value={form.actual_monthly_rent} onChange={(e) => setForm({ ...form, actual_monthly_rent: e.target.value })} /></div>
+                <div className="space-y-2"><Label>{form.rent_term === 'one_time' ? '每晚单价' : '实际月租'} <span className="text-destructive">*</span></Label><Input type="number" min={0} step="0.01" value={form.actual_monthly_rent} onChange={(e) => setForm({ ...form, actual_monthly_rent: e.target.value })} />{form.rent_term === 'one_time' && <p className="text-xs text-muted-foreground">一次性按「住宿晚数 × 单价」计总价，晚数由入住/退租日自动算</p>}</div>
                 <div className="space-y-2"><Label>中介费</Label><Input type="number" min={0} step="0.01" value={form.agent_fee} onChange={(e) => setForm({ ...form, agent_fee: e.target.value })} /></div>
                 <div className="space-y-2"><Label>保洁费</Label><Input type="number" min={0} step="0.01" value={form.clean_fee} onChange={(e) => setForm({ ...form, clean_fee: e.target.value })} /></div>
                 <div className="space-y-2"><Label>服务费</Label><Input type="number" min={0} step="0.01" value={form.service_fee} onChange={(e) => setForm({ ...form, service_fee: e.target.value })} /></div>
@@ -792,7 +801,8 @@ export function HousingTab() {
               ['入住时间', viewH.move_in_date],
               ['退租时间', viewH.move_out_date || '—'],
               ['缴纳方式', viewH.rent_term === 'quarterly' ? '按季付' : viewH.rent_term === 'one_time' ? '一次性' : '按月付'],
-              ['实际月租', fmt(rent)],
+              [viewH.rent_term === 'one_time' ? '每晚单价' : '实际月租', fmt(rent)],
+              ...(viewH.rent_term === 'one_time' ? [['住宿晚数', `${formatInt(houseNights(viewH))} 晚`] as [string, string]] : []),
               ['押金', viewH.deposit ? fmt(viewH.deposit) : '—'],
               ['已退押金', viewH.deposit_refunded ? fmt(viewH.deposit_refunded) : '—'],
               ['未退押金', viewH.deposit ? fmt(Math.max(0, (viewH.deposit || 0) - (viewH.deposit_refunded || 0))) : '—'],
