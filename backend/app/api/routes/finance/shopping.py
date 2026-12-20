@@ -357,7 +357,7 @@ def _coerce_date(value) -> date:
         except ValueError:
             pass
     # 分隔形式：2026-9-3 / 2026/9/3 / 2026年9月3日
-    m = re.match(r"^(\d{4})[-/.年月](\d{1,2})[-/.月日]", s)
+    m = re.match(r"^(\d{4})[-/.年月](\d{1,2})[-/.月日](\d{1,2})", s)
     if m:
         try:
             return date(*(int(x) for x in m.groups()))
@@ -370,6 +370,23 @@ def _coerce_date(value) -> date:
             return date.fromisoformat(s)
         except ValueError:
             return date.today()
+
+
+def _order_no_key(order_no: str | None) -> str:
+    """去重键里使用的订单号：数字型的丢弃。
+
+    Excel 里 19 位订单号常被存成数字单元格，openpyxl 读出来是 float，
+    同一单在不同文件里可能变成 3.30888525799402e+18，而库里早先存的是
+    3308885257994020000（尾数还会因浮点精度差几位）——字符串永远对不上，
+    于是已导入的记录被当成新记录重复入库。
+    非数字订单号（如 PO-261210-xxx、260221-0708...）保留，参与去重。
+    """
+    s = (order_no or "").strip()
+    if not s:
+        return ""
+    if s.isdigit() or "e+" in s.lower():
+        return ""
+    return s
 
 
 @import_router.post("/import")
@@ -444,11 +461,13 @@ async def import_xlsx(
     # 去重键集合：订单号+日期+商品+总价 的内容指纹。
     # 注意：同一个订单号常对应多行（同订单不同商品分开写），因此不能仅按订单号去重，
     # 否则会把同订单其他商品行误判为重复而跳过。
+    # 数字型订单号不进键（见 _order_no_key）：Excel 数字单元格读出来的 float
+    # 和已存字符串的尾数不一致，带着它比对必定对不上。
     existing_rows = db.scalars(
         select(FinanceShoppingRecord).where(FinanceShoppingRecord.user_id == user.id)
     ).all()
     existing_keys = {
-        (r.order_no or "", str(r.record_date), str(r.product_name).strip(), round(r.total_price, 2))
+        (_order_no_key(r.order_no), str(r.record_date), str(r.product_name).strip(), round(r.total_price, 2))
         for r in existing_rows
     }
 
@@ -475,7 +494,7 @@ async def import_xlsx(
         category_name = str(get(raw, "category_name")).strip() if get(raw, "category_name") else ""
 
         # 去重：按内容指纹命中已有记录则跳过（同一文件内重复也防重）
-        key = (order_no or "", str(rec_date_d), product_s, total_val)
+        key = (_order_no_key(order_no), str(rec_date_d), product_s, total_val)
         if key in existing_keys:
             skipped += 1
             continue
